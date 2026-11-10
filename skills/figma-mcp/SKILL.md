@@ -10,13 +10,13 @@ metadata:
 
 # Figma via gemma-figma-mcp
 
-Tool names below are bare (`get_screenshot`). Your client prefixes them with the server name from its config (`mcp__gemma_figma__get_screenshot` in Hermes when the server is registered as `gemma_figma`, `mcp__figma__get_screenshot` in Claude Code).
+Tool names below are bare (`get_screenshot`). Your client prefixes them with the server name from its config (`mcp__gemma_figma__get_screenshot` in Hermes when the server is registered as `gemma_figma`, `mcp__figma-desktop__get_screenshot` in Claude Code when registered as `figma-desktop`, see `docs/pipelines/claude-code.md`).
 
 ## 1. Before you start
 
 1. **Act directly.** When the user asks for something concrete ("create a frame", "move node 12:34", "what is selected"), call that tool right away. Do not check connectivity first: every canvas tool reports a clear error if the daemon or plugin is missing.
 2. Call `bridge_status` only **once at the start of a session**, when the user asks whether Figma is connected, or **after a canvas tool fails** with "not reachable" / "not connected". It reports the open file, editor type, current page and plugin build.
-3. Canvas tools act on **the file and page currently open in Figma desktop**, not on a `file_key`. REST tools take `file_key` or a full Figma URL and work without the plugin (`get_metadata`, `get_node`, `get_components`, `get_styles`, `get_image`, comments, libraries, Code Connect scan).
+3. Canvas tools act on **the file and page currently open in Figma desktop**, not on a `file_key`. Several files can be connected at once (the plugin running in each, e.g. a design file and a FigJam board): then `list_files` shows them and `select_file(name)` picks the one canvas tools act on; with one file connected no selection is needed. REST tools take `file_key` or a full Figma URL and work without the plugin (`get_metadata`, `get_node`, `get_components`, `get_styles`, `get_image`, comments, libraries, Code Connect scan).
 4. If the plugin is disconnected, tell the user to open Plugins → Development → Gemma 4 MCP Bridge and press Reconnect. Do not retry in a loop.
 
 ## 2. Workflow
@@ -25,6 +25,7 @@ Tool names below are bare (`get_screenshot`). Your client prefixes them with the
 2. **Prefer structured tools** (`create_frame`, `create_text`, `set_fill`, `set_auto_layout`, `create_instance`, `insert_icon`, `bind_variable`, …) over `use_figma`. They validate inputs and load fonts for you. Use `use_figma` only when no structured tool covers the need (constraints, effects, bulk edits, unusual node types).
 2a. **Icons are never drawn from lines or text.** Use `insert_icon` (Lucide) or `create_from_svg`. If a design system has icon components, `create_instance` them instead.
 2b. **Reuse the design system.** Before building a button, card, input or nav from scratch, check `list_components` (this file) or `search_design_system` (team library) and place `create_instance`; set its `properties`.
+2d. **Text uses the file's text styles and the machine's fonts.** The plugin runs in Figma desktop, so installed and Adobe fonts (e.g. Futura PT) work. `list_text_styles(prefix)` first; create text with `create_text(text_style: 'Report/Body')` and restyle with `apply_text_style(node_ids, style, descendants?)`; new styles with `create_text_style` (upserts by name). A font or style that is not installed is an **error listing the installed styles** of that family: pick one of those, never substitute Inter. `list_fonts(family)` shows what is installed.
 2c. **Reference image: describe first, build second.** When the user gives a screenshot or a reference frame, first return a numbered structural spec (sections top to bottom, grid, proportions as fractions of the width, type sizes relative to each other, spacing rhythm, what is deliberately empty) and wait for corrections. Build only from the approved spec, with this file's tokens and components; take layout from the reference, never its colors, fonts or copy unless asked. Put the reference on the canvas (`import_image_to_figma`) so you can screenshot it next to the build and compare.
 3. **Build top-down.** Create the container frame, then children with `parent_id`. Apply `set_auto_layout` on the container **before** adding many children when the layout is a stack or row.
 4. **Verify once per batch.** After a group of related writes, take **one** `get_screenshot` of the container. Do not screenshot after every call, and do not repeat a screenshot when nothing changed. Screenshot frames, not page ids; a frame without a fill exports transparent, so dark content on it looks blank.
@@ -56,12 +57,14 @@ Tool names below are bare (`get_screenshot`). Your client prefixes them with the
 | Task | Tools |
 |------|-------|
 | What is open / selected | `get_current_page`, `get_selection`, `bridge_status` |
+| Several open files (design + FigJam) | `list_files`, `select_file(name \| 'figma' \| 'figjam')` |
+| Fonts and text styles | `list_fonts(family)`, `list_text_styles(prefix)`, `create_text_style(name, font_family, font_style, font_size, line_height?, letter_spacing?, …)`, `apply_text_style(node_ids, style, descendants?, range?)`, `create_text(…, text_style)` |
 | Find nodes on the page | `find_nodes(name_pattern?, type?, limit?)` |
 | See it | `get_screenshot(node_ids?, format?, scale?)` — omit `node_ids` for the selection |
 | Create | `create_frame`, `create_rectangle`, `create_ellipse`, `create_text`, `create_line`, `clone_node` |
 | Edit | `move_node`, `resize_node`, `set_fill`, `set_stroke`, `set_text`, `rename_node`, `set_auto_layout`, `group_nodes`, `delete_nodes`, `set_selection` |
 | Understand a design before coding or editing it | `get_node_spec(node_id?)` — one line per layer: layout, sizing, fills with `{variable}` names, typography, instances + props |
-| Pages | `list_pages`, `set_current_page(page_id \| name)`, `zoom_to(node_ids)` |
+| Pages | `list_pages`, `set_current_page(page_id \| name)`, `move_to_page(node_ids, page_name \| page_id, x?, y?)`, `zoom_to(node_ids)` |
 | Design-system components | `list_components(scope?)`, `create_instance(component_key \| component_id, x, y, properties?)`, `get_instance_properties`, `set_instance_properties`, `swap_instance`, `create_component`, `combine_as_variants`, `detach_instance` |
 | Variables / tokens (any plan) | `list_variable_collections`, `list_variables`, `create_variable_collection(name, modes)`, `create_variables(collection_id, [...])` (many at once; prefer over repeated `create_variable`), `set_variable_value`, `bind_variables([{node_id, field, variable_id}, …])` (many at once), `get_variable_defs(node_id)` |
 | Icons and vectors | `search_icons(query)` → `insert_icon(name, x, y, size, color)` (Lucide, 2000+ icons); `create_from_svg(svg, x, y)` |
@@ -72,7 +75,8 @@ Tool names below are bare (`get_screenshot`). Your client prefixes them with the
 | Images from disk onto canvas | `list_workspaces` → `register_workspace(name, abs_path)` if the project dir is not listed → `import_image_to_figma(workspace, relative_path, x, y)`; reuse the imported rect's `fills[0]` (spread with `scaleMode:'FILL'`) to fill image slots in components |
 | Fill placeholder frames with photos | gray-fill walk → Unsplash napi (curl) → labeled contact sheet → import → clone fills → `references/stock-photos.md` |
 | Diagrams | `create_flowchart(nodes, edges)`, `mermaid_to_canvas(mermaid)` |
-| FigJam | `create_sticky`, `create_connector` |
+| FigJam | `create_sticky`, `create_connector` (with the FigJam board selected) |
+| FigJam diagram → design file | `transfer_nodes(from_file, node_ids, to_file, parent_id?, x?, y?, text: 'editable' \| 'outline', text_style?)` — SVG export in FigJam, `createNodeFromSvg` in the design file; see `docs/pipelines/claude-code.md` |
 | Design system | `index_design_system(team_id)` once, then `search_design_system(query)` |
 | Code Connect | `scan_code_connect(dir)`, `find_node_mapping`, `generate_code_connect`, `save_code_connect` |
 
@@ -121,6 +125,8 @@ Worked examples: `references/snippets.md`. Wrong/right pairs: `references/gotcha
 |----------------|-------|-----|
 | `Bridge daemon not reachable` | daemon died | call `bridge_status` once (it restarts the daemon); if still unreachable, ask the user to check `daemon.log` or run `start-bridge.bat` |
 | `Figma plugin not connected` / `disconnected before response` | plugin window closed | ask the user to reopen the plugin and press Reconnect |
+| `Several Figma files are connected` | more than one file has the plugin running and none is selected | `select_file` with one of the names in the error |
+| `Font not available: <family> <style>. Installed styles of …` | the style name does not exist for that family (Futura PT has Book, not Regular) | use one of the listed styles, or a text style |
 | `Node not found` / `does not exist` / `cannot read property ... of null` | wrong id, node on another page, node was deleted | `setCurrentPageAsync` to the node's page first (rule 18); otherwise `find_nodes` again; do not reuse ids from a failed call |
 | `unloaded font` | text edited without `loadFontAsync` | load the font (rule 4) and retry |
 | `layoutSizing` / `must be an auto-layout frame` | HUG/FILL before parenting | append to an auto-layout parent first (rule 7) |

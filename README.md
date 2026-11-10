@@ -23,7 +23,7 @@ copy .env.example .env            # paste a Figma personal access token (REST to
    proposal first, atomize a finished design for hand-off).
 
 The bridge daemon between plugin and server starts itself with the first MCP
-server; nothing else to run. 88 tools; local models should use a profile
+server; nothing else to run. 100 tools; local models should use a profile
 (`core` 27 tools, `design` 62) — see [Profiles](docs/pipelines/README.md#profiles).
 Measured accuracy per model: [docs/eval-2026-10-11.md](docs/eval-2026-10-11.md).
 
@@ -36,6 +36,7 @@ Measured accuracy per model: [docs/eval-2026-10-11.md](docs/eval-2026-10-11.md).
 - Phase 7 — Sandboxed filesystem workspaces + image import. ✅
 - Phase 8 — Design spec, pages, components/instances, variables, icons (plugin). ✅
 - Phase 9 — `critique_design`: deterministic design review (43 rules). ✅
+- Phase 10 — Claude Code route: several open files at once, local fonts and text styles, `move_to_page`, FigJam → design via SVG. ✅
 - Agent skill (`skills/figma-mcp/`) for Hermes Agent / Claude Code / Codex. ✅
 - Token diet for local models (outline reads, response cap, compact schemas), `use_figma` helpers + error hints. ✅
 - Eval harness: first-call accuracy and multi-step live tasks (`npm run eval`, `npm run eval:live`). ✅
@@ -144,6 +145,19 @@ All through the plugin, so variables work on every Figma plan.
 | `list_critique_rules` | The rule catalogue with severity and group |
 
 `npm run smoke:critique` builds a frame full of deliberate clichés and a clean one on the current page, expects the rules to fire on the first and stay silent on the second, and removes both.
+
+### Several files, text styles, FigJam → design (phase 10)
+
+| Tool | Purpose |
+|------|---------|
+| `list_files`, `select_file` | Every file where the plugin runs is its own connection (e.g. a design file and a FigJam board). `select_file(name \| 'figma' \| 'figjam')` points the session's canvas tools at one; with a single file nothing changes |
+| `list_fonts` | Fonts Figma desktop sees on this machine, local and Adobe Fonts (the hosted Figma MCP cannot load those) |
+| `list_text_styles`, `create_text_style`, `apply_text_style` | Read, create/update (by name) and apply local text styles; `apply_text_style` also takes containers (`descendants`) and a character `range` |
+| `create_text(text_style)` | Text from a style. A font that is not installed is now an error listing the installed styles of that family instead of a silent Inter fallback |
+| `move_to_page` | Move nodes to another page, keeping position or placing at x,y |
+| `transfer_nodes` | Copy nodes between two connected files: SVG export in the source, `createNodeFromSvg` in the target; text outlined or editable (+ a text style) |
+
+`npm run smoke:claude-route` checks all of it against the open files (throwaway `smoke-cc-*` nodes off-canvas, removed afterwards); the FigJam part runs when a FigJam board is connected too.
 
 ### Canvas helpers (phase 4)
 
@@ -279,7 +293,7 @@ and what they are not, from the live run: [docs/pipelines/hermes-local.md](docs/
 |---------|-----------------|
 | `core` (canvas, ~27 tools) | the list above plus `get_node_spec, create_instance, insert_icon, list_pages, set_current_page` |
 | `design` (core + file reads, components, variables, icons, design system, images, diagrams; ~62 tools) | see `scripts/eval/profiles.json` — copy its `design` array |
-| `full` (88 tools) | omit the `tools:` block |
+| `full` (100 tools) | omit the `tools:` block |
 
 Leave `supports_parallel_tool_calls` unset: canvas writes must run one at a time.
 Keep `help` out of the include list — the skill replaces it.
@@ -390,6 +404,7 @@ like the built server does.
 | `npm run docs:tools` | regenerate `skills/figma-mcp/references/tools.md` from the registered tools |
 | `npm run measure:tools` | bytes/tokens of the tool list a client receives |
 | `npm run smoke:plugin`, `npm run smoke:tools` | live checks against the open Figma file |
+| `npm run smoke:claude-route` | live check of fonts, text styles, variables, `move_to_page`, several files and FigJam → design (`-- --read-only` writes nothing) |
 | `npm run eval -- --profile core` | first-tool-call accuracy against an OpenAI-compatible model server |
 | `npm run eval:live -- --profile design --skill` | multi-step tasks on the live canvas |
 
@@ -436,11 +451,11 @@ is 10–12k prompt tokens. Results and findings so far: `docs/eval-2026-10-11.md
                 ┌──────┴───────┐
                 │ bridge daemon│  ← started by the first MCP server (or start-bridge.bat / task)
                 └──┬─────────┬─┘
-       role=plugin │         │ role=mcp (any number)
-                   ▼         ▼
+ role=plugin (one per │         │ role=mcp (any number)
+   open file)        ▼         ▼
           ┌────────────┐  ┌──────────────┐
           │ Figma      │  │ MCP server   │  ← spawned by the client: Hermes, Claude Code,
-          │ plugin     │  │ (stdio)      │     Codex, LM Studio …
+          │ plugin(s)  │  │ (stdio)      │     Codex, LM Studio …
           └────────────┘  └──────────────┘
 ```
 
@@ -448,6 +463,15 @@ The daemon is the long-lived owner of the WebSocket port. Clients stop and
 restart MCP servers freely; because the daemon outlives them, the plugin
 stays connected and several clients can share one plugin. The daemon is a
 detached process that the server starts when the port is closed.
+
+Each file with the plugin running (a design file, a FigJam board) is its own
+connection. The daemon pings a plugin when it connects to learn its file name
+and editor type, answers `list_files` itself, and routes every request by its
+`target` (set per session with `select_file`, or per request by
+`transfer_nodes`). With one file connected no target is needed; with several
+and none selected, canvas tools fail with the list of files instead of
+guessing. A dev plugin does not get `figma.fileKey`, so files are told apart by
+name and editor type.
 
 ## Notes
 

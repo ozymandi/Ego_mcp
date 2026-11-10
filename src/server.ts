@@ -27,6 +27,8 @@ import { registerSpecTools } from "./tools-spec.js";
 import { registerPageTools } from "./tools-pages.js";
 import { registerSvgTools } from "./tools-svg.js";
 import { registerCritiqueTools } from "./tools-critique.js";
+import { registerTextTools } from "./tools-text.js";
+import { registerTransferTools } from "./tools-transfer.js";
 
 // Resolve .env relative to this script, not process.cwd(). LM Studio (and
 // other MCP clients) launch the server from arbitrary working directories.
@@ -303,9 +305,29 @@ server.registerTool(
               : `Could not start the bridge daemon automatically; check ${daemonStart.state === "failed" ? daemonStart.log : "daemon.log"} or run start-bridge.bat.`,
         };
       }
+      let files: Awaited<ReturnType<typeof bridge.listFiles>> | undefined;
+      try {
+        files = await bridge.listFiles();
+      } catch {
+        // daemon from an older build: no list_files; fall through to ping
+      }
+      if (files && files.length > 1 && !bridge.getTarget()) {
+        return {
+          daemon: "connected",
+          plugin: "connected",
+          files,
+          selected_file: null,
+          hint: "Several files are connected. Call select_file with one of the file names before canvas tools.",
+        };
+      }
       try {
         const ping = (await bridge.send("ping", undefined, 5_000)) as Record<string, unknown>;
-        return { daemon: "connected", plugin: "connected", ...ping };
+        return {
+          daemon: "connected",
+          plugin: "connected",
+          ...ping,
+          ...(files && files.length > 1 ? { files, selected_file: bridge.getTarget() } : {}),
+        };
       } catch (err) {
         return {
           daemon: "connected",
@@ -314,6 +336,50 @@ server.registerTool(
           error: err instanceof Error ? err.message : String(err),
         };
       }
+    }),
+);
+
+server.registerTool(
+  "list_files",
+  {
+    title: "List connected Figma files",
+    description:
+      "Files whose plugin is connected to the bridge (a design file and a FigJam board can both be connected), with editor type and current page, plus the file this session targets.",
+    inputSchema: {},
+  },
+  async () =>
+    run(async () => ({ files: await bridge.listFiles(), selected_file: bridge.getTarget() })),
+);
+
+server.registerTool(
+  "select_file",
+  {
+    title: "Select the target Figma file",
+    description:
+      "Point all canvas tools of this session at one connected file: its exact name, or 'figma' / 'figjam' when only one file of that type is open. Needed only when several files are connected. Pass null to clear.",
+    inputSchema: {
+      file: z.string().min(1).nullable(),
+    },
+  },
+  async ({ file }) =>
+    run(async () => {
+      if (file === null) {
+        bridge.setTarget(null);
+        return { selected_file: null };
+      }
+      const files = await bridge.listFiles();
+      const t = file.trim().toLowerCase();
+      const byType = files.filter((f) => f.editor_type === t);
+      const match =
+        files.find((f) => (f.file ?? "").toLowerCase() === t) ??
+        (byType.length === 1 ? byType[0] : undefined);
+      if (!match) {
+        throw new Error(
+          `No connected file matches '${file}'. Connected: ${files.map((f) => `${f.file} [${f.editor_type}]`).join("; ") || "none"}.`,
+        );
+      }
+      bridge.setTarget(file);
+      return { selected_file: match.file, editor_type: match.editor_type, current_page: match.current_page };
     }),
 );
 
@@ -497,6 +563,8 @@ server.registerTool(
 registerCanvasTools(server, bridge);
 registerSpecTools(server, bridge);
 registerPageTools(server, bridge);
+registerTextTools(server, bridge);
+registerTransferTools(server, bridge);
 registerComponentTools(server, bridge);
 registerVariableTools(server, bridge);
 registerSvgTools(server, bridge);

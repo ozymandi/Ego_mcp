@@ -36,15 +36,19 @@ Without an argument you get this index.
 const OVERVIEW = `# Overview
 
 This MCP server connects a language model (local via Hermes Agent / LM Studio,
-or hosted via Claude Code / Codex) to Figma. It exposes 88 tools in these groups:
+or hosted via Claude Code / Codex) to Figma. It exposes 100 tools in these groups:
 
 1. **REST tools** — read files through the official API. Needs a personal
    access token; works without the plugin.
 2. **Canvas helpers** — create and edit nodes on the open page without JavaScript.
-3. **Design spec, pages, components, variables, icons** — \`get_node_spec\`,
-   \`create_instance\`, \`bind_variable\`, \`insert_icon\` and friends, all through the plugin.
+3. **Design spec, pages, components, variables, icons, text styles** — \`get_node_spec\`,
+   \`create_instance\`, \`bind_variable\`, \`insert_icon\`, \`list_fonts\`,
+   \`create_text_style\` / \`apply_text_style\`, \`move_to_page\` and friends, all through
+   the plugin, so fonts installed on the machine (Adobe Fonts too) work.
 4. **use_figma** — run Plugin API JavaScript with helpers and error hints.
 5. **Diagrams, FigJam, design-system search, Code Connect, filesystem workspaces.**
+   Several files can be connected at once (\`list_files\`, \`select_file\`);
+   \`transfer_nodes\` copies a FigJam diagram into the design file as SVG.
 6. **Help** — this tool (clients with skills read \`skills/figma-mcp/SKILL.md\` instead).
 
 ## Architecture
@@ -60,7 +64,8 @@ ws://localhost:7575
 \`\`\`
 
 The daemon owns the WebSocket port and outlives the MCP servers, so clients
-can restart freely and the plugin stays connected.
+can restart freely and the plugin stays connected. Each open file where the
+plugin runs is its own connection; with more than one, call \`select_file\`.
 
 ## Quick check
 

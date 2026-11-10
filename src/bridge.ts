@@ -37,6 +37,9 @@ export class PluginBridge {
   private readonly url: string;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private closed = false;
+  // File (name, or "figma"/"figjam") requests go to when several Figma files
+  // are connected to the daemon. Null = let the daemon pick the only one.
+  private target: string | null = process.env.FIGMA_TARGET_FILE?.trim() || null;
 
   constructor(opts: BridgeOptions) {
     this.url = opts.url;
@@ -116,14 +119,35 @@ export class PluginBridge {
     }, this.reconnectDelayMs);
   }
 
+  getTarget(): string | null {
+    return this.target;
+  }
+
+  setTarget(target: string | null): void {
+    this.target = target && target.trim() ? target.trim() : null;
+  }
+
+  /** Files whose plugin is connected to the daemon (answered by the daemon). */
+  async listFiles(): Promise<
+    { file: string | null; editor_type: string | null; current_page: string | null; build: string | null }[]
+  > {
+    const r = (await this.send("list_files", undefined, 8_000)) as { files?: unknown };
+    return Array.isArray(r?.files) ? (r.files as never[]) : [];
+  }
+
   isConnected(): boolean {
     return this.ws !== null && this.ws.readyState === WebSocket.OPEN;
   }
 
+  /**
+   * Send a request to a plugin. `target` overrides the session's selected
+   * file for this one request (used by cross-file tools).
+   */
   async send<T = unknown>(
     type: RequestType,
     payload?: unknown,
     timeoutMs?: number,
+    target?: string | null,
   ): Promise<T> {
     if (!this.isConnected()) {
       throw new Error(
@@ -131,7 +155,8 @@ export class PluginBridge {
       );
     }
     const id = randomUUID();
-    const req = { id, type, payload };
+    const tgt = target === undefined ? this.target : target;
+    const req = tgt ? { id, type, payload, target: tgt } : { id, type, payload };
     const json = JSON.stringify(req);
 
     return new Promise<T>((resolve, reject) => {

@@ -21,7 +21,8 @@
     "smoke:plugin": "node scripts/smoke-plugin.mjs",
     "eval": "node scripts/eval/run-eval.mjs",
     "eval:live": "node scripts/eval/run-live.mjs",
-    "smoke:critique": "node scripts/smoke-critique.mjs"
+    "smoke:critique": "node scripts/smoke-critique.mjs",
+    "smoke:claude-route": "node scripts/smoke-claude-route.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.4",

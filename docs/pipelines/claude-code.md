@@ -1,77 +1,179 @@
 # Claude Code
 
-Hosted Claude models with the Claude Code harness. Claude Code defers MCP
-tool schemas and loads them on demand, so the `full` tool set costs nothing
-until a tool is used; no profile is needed.
+Hosted Claude models with the Claude Code harness, building in the
+designer's Figma desktop. Claude Code defers MCP tool schemas and loads them
+on demand, so the `full` tool set costs nothing until a tool is used; no
+profile is needed.
+
+## Why this route and not the official Figma MCP
+
+The official remote Figma MCP runs its `use_figma` on Figma's servers. It
+can create variables and nodes, but it cannot load fonts that exist only on
+this machine (local files, Adobe Fonts such as Futura PT): text styles and
+text in those families fail there. This server's canvas tools run in the
+plugin inside Figma desktop, so `listAvailableFontsAsync` sees exactly what
+the designer sees, and text styles, text and specimens can be built from
+Claude Code directly. Variables, components and everything else work the
+same way, so one route covers the whole build.
+
+Keep the official MCP for what it is good at (REST reads of files that are
+not open, `generate_diagram` into a new FigJam file) and use this one for
+anything that writes into the open files.
 
 ## Setup
 
-Register the server in the project's `.mcp.json` (shared with the repo) or
-in `~/.claude.json` (user-wide):
+1. Build once: `npm install && npm run build` in the repo.
+2. Register the server for every project (user scope), under a name that
+   cannot be confused with the official one:
 
-```json
-{
-  "mcpServers": {
-    "figma": {
-      "command": "node",
-      "args": ["E:/Projects/gemma 4 figma mcp/dist/server.js"]
-    }
-  }
-}
+   ```powershell
+   claude mcp add --scope user figma-desktop -- node "E:/Projects/gemma 4 figma mcp/dist/server.js"
+   claude mcp get figma-desktop   # Status: Connected
+   ```
+
+   Tools then appear as `mcp__figma-desktop__<tool>`. Project scope
+   (`.mcp.json` in a project folder) works too, but every project that
+   builds in Figma needs it, so user scope is the default here. A new
+   Claude Code session picks the server up; a running one does not.
+3. Link the skill so it follows the repo (no copy to keep in sync):
+
+   ```powershell
+   New-Item -ItemType Junction -Path "$HOME\.claude\skills\figma-mcp" -Target "E:\Projects\gemma 4 figma mcp\skills\figma-mcp"
+   ```
+
+   If `~/.claude` is itself a git repo (claude-sync), add
+   `skills/figma-mcp` to its `.gitignore`, as for any other junctioned skill.
+4. In Figma desktop run Plugins → Development → Gemma 4 MCP Bridge in each
+   file Claude should work in (green dot = connected). The bridge daemon
+   starts with the first MCP server.
+
+Claude Code ignores the `metadata.hermes` block in the skill's frontmatter;
+`name` and `description` are enough for it to list the skill.
+
+## Several open files: design file + FigJam board
+
+Every file with the plugin running is its own connection to the daemon.
+
+```
+> mcp__figma-desktop__list_files
+  { files: [ { file: "lenekob", editor_type: "figma", current_page: "Styles" },
+             { file: "lenekob diagrams", editor_type: "figjam", current_page: "Page 1" } ],
+    selected_file: null }
+> mcp__figma-desktop__select_file { file: "lenekob" }
 ```
 
-Install the skill so Claude reads the rules before touching the canvas:
+- One file connected: nothing to select, everything works as before.
+- Several connected and none selected: canvas tools fail with
+  "Several Figma files are connected (…)" and the names; call `select_file`.
+- `select_file` takes the exact file name, or `figma` / `figjam` when only
+  one file of that type is open. The selection lasts for the MCP server
+  process (one Claude Code session).
+- Files are told apart by name: a development plugin does not get
+  `figma.fileKey`. Two open files with the same name and type: the most
+  recently connected one wins, so give them distinct names.
+- The plugin has to stay open in each file. A plugin window closed by Figma
+  (tab closed, plugin re-run) reconnects when it is opened again.
+
+## Fonts and text styles
+
+```
+> list_fonts { family: "futura" }
+  Futura PT: Light, Book, Medium, Demi, Bold, Heavy, Extra Bold (+ Oblique); Futura PT Cond …
+> list_text_styles { prefix: "Report/" }
+  Report/H1 = Futura PT Demi 26 …
+> create_text_style { name: "Report/Body", font_family: "Futura PT", font_style: "Book",
+                      font_size: 10, line_height: "140%", letter_spacing: 0 }
+  { created: false, … }               # same name = update only the given fields
+> create_text { x: 48, y: 64, content: "Executive summary", text_style: "Report/H1", parent_id: "12:3" }
+> apply_text_style { node_ids: ["12:3"], style: "Report/Body", descendants: true }
+```
+
+- `create_text` without `text_style` loads `font_family`/`font_style`. A
+  style that does not exist (Futura PT has `Book`, not `Regular`) is an
+  error that lists the installed styles; nothing falls back to Inter.
+- Variables: `list_variable_collections`, `list_variables`,
+  `bind_variable(s)` (fills, strokes, padding, gaps, radius, …),
+  `get_variable_defs` — all plugin-side, any plan.
+- `move_to_page { node_ids, page_name, x?, y? }` moves finished pages or
+  specimens between pages without switching the current page.
+
+## FigJam diagram → design file
+
+The Plugin API cannot copy nodes between files. With both files connected,
+`transfer_nodes` does it through SVG: export in the source file, then
+`createNodeFromSvg` in the target.
+
+```
+> transfer_nodes { from_file: "lenekob diagrams", node_ids: ["3:120"],
+                   to_file: "lenekob", parent_id: "40:2", x: 48, y: 300,
+                   text: "editable", text_style: "Report/Caption" }
+  { to: { created: [{ id: "41:7", name: "Funnel", width: 520, height: 240 }],
+          text_nodes: 9, text_styled: 9, fonts: ["Futura PT Book"] } }
+```
+
+- Pass a section or frame id to bring the whole diagram as one frame.
+- `text: "outline"` keeps the exact FigJam look, text becomes vectors
+  (not editable, not restylable).
+- `text: "editable"` keeps text as TEXT nodes; `text_style` then puts every
+  one of them on a design-file text style (e.g. Futura PT captions).
+- `scale` resizes after import (FigJam diagrams are often drawn large).
+- The result is plain vectors and frames: no live connectors, no stickies,
+  no FigJam shapes. Edit the diagram in FigJam and transfer again; delete the
+  old copy first.
+- Manual alternative: select in FigJam, Ctrl+C, then Ctrl+V in the design
+  file. Figma converts FigJam objects into design layers itself; nothing can
+  trigger that from a plugin.
+
+What survives the SVG trip, checked live on 2026-11-11: see "Verified" below.
+
+## Live check
 
 ```powershell
-# project-local
-New-Item -ItemType Directory -Force .claude\skills | Out-Null
-Copy-Item -Recurse "E:\Projects\gemma 4 figma mcp\skills\figma-mcp" .claude\skills\figma-mcp
-# or user-wide
-Copy-Item -Recurse "E:\Projects\gemma 4 figma mcp\skills\figma-mcp" "$HOME\.claude\skills\figma-mcp"
+npm run smoke:claude-route -- --read-only   # fonts, styles, collections, pages; writes nothing
+npm run smoke:claude-route                  # + throwaway smoke-cc-* nodes, removed at the end
 ```
 
-Claude Code ignores the `metadata.hermes` block in the frontmatter; `name`
-and `description` are enough for it to list the skill. Tool names appear as
-`mcp__figma__<tool>`.
+It runs the real MCP server against the connected files: fonts (`--family`,
+default Futura PT), text styles (`--styles`, default `Report/`), creating
+text from a style, the no-fallback error, create/update/apply a temporary
+text style, binding a COLOR and a spacing FLOAT variable, `move_to_page`
+there and back, and, when a FigJam board is connected, drawing a two-shape
+diagram there and transferring it both ways (`screenshots/smoke-claude-route/`).
 
-If the official Figma MCP is also connected, both expose `use_figma`,
-`get_screenshot`, `get_metadata`. Address this one explicitly ("use the
-local figma server") or disable the other for the session.
+## Verified
 
-## Example
+2026-11-11 against `lenekob` (design) — ALL PASS: Futura PT Light / Book /
+Medium / Demi / Bold listed; 13 `Report/*` styles read; text created from
+`Report/H1`; `Futura PT Regular` rejected with the installed list; text
+style created, updated, applied (node, descendants, range); `color/text/primary`
+bound to a fill and `spacing/4` to padding; `move_to_page` to Page 1 and back.
+
+## Example session
 
 ```
-> Use the local figma server. What is on the current page?
-  mcp__figma__get_current_page → 3 top-level frames, nothing selected
-  mcp__figma__find_nodes {type: FRAME}
-
-> Implement the frame "Checkout" as a React component with Tailwind.
-  mcp__figma__find_nodes {name_pattern: "^Checkout$"}
-  mcp__figma__get_node_spec {node_id: "12:34"}
-  mcp__figma__get_variable_defs {node_id: "12:34"}
-  mcp__figma__get_screenshot {node_ids: ["12:34"]}
-  → writes Checkout.tsx from the outline, variables become CSS custom properties
-
-> Push the Button component from src/components/Button.tsx into Figma as a
-  component set with Primary/Secondary and Default/Hover variants.
-  mcp__figma__list_variable_collections → reuse existing color tokens
-  mcp__figma__use_figma ×N (one per variant, then combine)
-  mcp__figma__combine_as_variants
-  mcp__figma__get_screenshot
-
-> Map the Figma Button to the code component.
-  mcp__figma__scan_code_connect {directory: "src"}
-  mcp__figma__get_node_props_for_connect → mcp__figma__generate_code_connect → mcp__figma__save_code_connect
+> Use figma-desktop. Build the A4 page "03 Market" on page "Brief" from the
+  outline in brief/03.md with the Report/* styles and the Spacing variables.
+  mcp__figma-desktop__list_files → select_file "lenekob"
+  mcp__figma-desktop__list_text_styles {prefix: "Report/"}
+  mcp__figma-desktop__list_variables {name_pattern: "spacing|color"}
+  mcp__figma-desktop__create_frame {x: 0, y: 0, width: 595, height: 842, name: "03 Market"}
+  mcp__figma-desktop__set_auto_layout … → bind_variables (padding, gap, fill)
+  mcp__figma-desktop__create_text {…, text_style: "Report/H1"} ×N
+  mcp__figma-desktop__transfer_nodes {from_file: "figjam", …, text_style: "Report/Caption"}
+  mcp__figma-desktop__get_screenshot {node_ids: ["…"]}
 ```
-
-Claude handles the `full` profile and multi-page work well; the main things
-to watch are the same as for any client: one screenshot per batch, ids from
-previous calls, `use_figma` only when no structured tool fits.
 
 ## Notes
 
+- If the official Figma MCP is connected too, both expose `use_figma`,
+  `get_screenshot`, `get_metadata`. Name the server in the request ("use
+  figma-desktop") when it matters.
 - `get_image` (REST) returns URLs; `get_screenshot` (plugin) returns the
   image inline and saves it under `screenshots/`.
 - REST tools need `FIGMA_TOKEN` in the server's `.env`; canvas tools do not.
 - The server's responses are capped at 20 000 characters; ask for
   `format: "raw"` or a smaller `max_depth` when an outline is cut.
+- After `npm run build`, re-run the plugin in Figma to load the new plugin
+  build (`bridge_status` shows the build stamp). A daemon from an older build
+  keeps running until it is stopped; stop it (it restarts with the next MCP
+  server) to get multi-file routing.

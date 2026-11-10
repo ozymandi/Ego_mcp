@@ -1,11 +1,20 @@
 #!/usr/bin/env node
 // Standalone bridge daemon. Holds a long-lived WebSocket server on
-// FIGMA_BRIDGE_PORT (default 7575) and routes wire messages between the
-// Figma plugin (one allowed) and any number of MCP server processes.
+// FIGMA_BRIDGE_PORT (default 7575) and routes wire messages between any
+// number of Figma plugin instances (one per open file: a design file and a
+// FigJam board can be connected at the same time) and any number of MCP
+// server processes.
 //
 // Roles are declared by the first message a client sends:
 //   { role: "plugin" }  — exec/get_* requests are forwarded TO this socket
 //   { role: "mcp" }     — requests come FROM this socket, replies go back here
+//
+// Right after a plugin connects the daemon pings it to learn the file name
+// and editor type. A request may carry `target` (file name, or "figma" /
+// "figjam" when only one file of that editor type is open); without it the
+// request goes to the only connected plugin, and fails with the list of
+// files when several are connected. The request type "list_files" is
+// answered by the daemon itself.
 //
 // The daemon keeps a map of request id -> originating mcp socket so plugin
 // responses are routed back to the correct caller.
@@ -22,9 +31,23 @@ const port = Number(process.env.FIGMA_BRIDGE_PORT ?? 7575);
 
 const wss = new WebSocketServer({ port });
 
-let plugin: WebSocket | null = null;
+interface PluginInfo {
+  seq: number; // connection order; the newest wins among equal names
+  file?: string;
+  editorType?: string;
+  currentPage?: string;
+  build?: string;
+  connectedAt: string;
+}
+
+const plugins = new Map<WebSocket, PluginInfo>();
+let pluginSeq = 0;
 const mcps = new Set<WebSocket>();
-const pending = new Map<string, WebSocket>(); // request id -> origin mcp socket
+// request id -> origin mcp socket and the plugin it was sent to
+const pending = new Map<string, { origin: WebSocket; plugin: WebSocket }>();
+// daemon-internal requests (ping on connect, list_files refresh)
+const internal = new Map<string, (msg: WireMessage) => void>();
+let internalSeq = 0;
 
 interface RoleMessage {
   role: "plugin" | "mcp";
@@ -34,6 +57,7 @@ interface RequestMessage {
   id: string;
   type: string;
   payload?: unknown;
+  target?: string | null;
 }
 
 interface ResponseMessage {
@@ -54,6 +78,78 @@ function safeSend(ws: WebSocket, data: string) {
   }
 }
 
+function openPlugins(): [WebSocket, PluginInfo][] {
+  return [...plugins].filter(([ws]) => ws.readyState === WebSocket.OPEN);
+}
+
+function describe(info: PluginInfo): string {
+  return `${info.file ?? "(unknown file)"} [${info.editorType ?? "?"}]`;
+}
+
+/** Ping a plugin from the daemon and store what it reports. */
+function refreshInfo(ws: WebSocket, timeoutMs = 3000): Promise<void> {
+  return new Promise((resolve) => {
+    const id = `daemon:${++internalSeq}`;
+    const timer = setTimeout(() => {
+      internal.delete(id);
+      resolve();
+    }, timeoutMs);
+    internal.set(id, (msg) => {
+      clearTimeout(timer);
+      const info = plugins.get(ws);
+      const r = (msg.result ?? {}) as Record<string, unknown>;
+      if (info && msg.ok) {
+        if (typeof r.fileName === "string") info.file = r.fileName;
+        if (typeof r.editorType === "string") info.editorType = r.editorType;
+        const page = r.currentPage as { name?: string } | undefined;
+        if (page?.name) info.currentPage = page.name;
+        if (typeof r.build === "string") info.build = r.build;
+      }
+      resolve();
+    });
+    safeSend(ws, JSON.stringify({ id, type: "ping" }));
+  });
+}
+
+async function listFiles() {
+  await Promise.all(openPlugins().map(([ws]) => refreshInfo(ws)));
+  return openPlugins()
+    .sort((a, b) => a[1].seq - b[1].seq)
+    .map(([, i]) => ({
+      file: i.file ?? null,
+      editor_type: i.editorType ?? null,
+      current_page: i.currentPage ?? null,
+      build: i.build ?? null,
+      connected_at: i.connectedAt,
+    }));
+}
+
+/** Pick the plugin a request goes to, or explain why none fits. */
+function route(target: string | null | undefined): { ws?: WebSocket; error?: string } {
+  const open = openPlugins();
+  if (open.length === 0) return { error: "Figma plugin not connected to bridge daemon" };
+  const newest = (list: [WebSocket, PluginInfo][]) =>
+    list.sort((a, b) => b[1].seq - a[1].seq)[0]![0];
+  const names = open.map(([, i]) => describe(i)).join("; ");
+  if (target) {
+    const t = target.trim().toLowerCase();
+    const byName = open.filter(([, i]) => (i.file ?? "").toLowerCase() === t);
+    if (byName.length) return { ws: newest(byName) };
+    if (t === "figma" || t === "figjam" || t === "dev") {
+      const byType = open.filter(([, i]) => i.editorType === t);
+      if (byType.length === 1) return { ws: byType[0]![0] };
+      if (byType.length > 1) {
+        return { error: `Several ${t} files are connected (${names}); target one by file name.` };
+      }
+    }
+    return { error: `No connected Figma file matches '${target}'. Connected: ${names}.` };
+  }
+  if (open.length === 1) return { ws: open[0]![0] };
+  return {
+    error: `Several Figma files are connected (${names}). Call select_file with a file name first, or pass a target.`,
+  };
+}
+
 wss.on("connection", (ws) => {
   let role: "plugin" | "mcp" | null = null;
 
@@ -69,12 +165,14 @@ wss.on("connection", (ws) => {
     // Role handshake — must be the first message.
     if (msg.role && !role) {
       if (msg.role === "plugin") {
-        if (plugin && plugin !== ws && plugin.readyState === WebSocket.OPEN) {
-          plugin.close(1000, "replaced by new plugin connection");
-        }
-        plugin = ws;
+        plugins.set(ws, { seq: ++pluginSeq, connectedAt: new Date().toISOString() });
         role = "plugin";
-        console.error("[daemon] plugin connected");
+        void refreshInfo(ws).then(() => {
+          const info = plugins.get(ws);
+          console.error(
+            `[daemon] plugin connected: ${info ? describe(info) : "?"} (${openPlugins().length} open)`,
+          );
+        });
       } else if (msg.role === "mcp") {
         mcps.add(ws);
         role = "mcp";
@@ -98,46 +196,61 @@ wss.on("connection", (ws) => {
         console.error("[daemon] mcp sent malformed request");
         return;
       }
-      if (!plugin || plugin.readyState !== WebSocket.OPEN) {
-        const errResp: ResponseMessage = {
-          id: msg.id,
-          ok: false,
-          error: "Figma plugin not connected to bridge daemon",
-        };
+      const reqId = msg.id;
+      if (msg.type === "list_files") {
+        void listFiles().then((files) =>
+          safeSend(ws, JSON.stringify({ id: reqId, ok: true, result: { files } })),
+        );
+        return;
+      }
+      const picked = route(msg.target);
+      if (!picked.ws) {
+        const errResp: ResponseMessage = { id: reqId, ok: false, error: picked.error };
         safeSend(ws, JSON.stringify(errResp));
         return;
       }
-      pending.set(msg.id, ws);
-      safeSend(plugin, JSON.stringify(msg));
+      pending.set(reqId, { origin: ws, plugin: picked.ws });
+      const { target: _target, ...forward } = msg;
+      safeSend(picked.ws, JSON.stringify(forward));
     } else if (role === "plugin") {
       // Forward a response back to whichever mcp issued the request.
       if (typeof msg.id !== "string") return;
-      const target = pending.get(msg.id);
+      const own = internal.get(msg.id);
+      if (own) {
+        internal.delete(msg.id);
+        own(msg);
+        return;
+      }
+      const entry = pending.get(msg.id);
       pending.delete(msg.id);
-      if (target && target.readyState === WebSocket.OPEN) {
-        safeSend(target, JSON.stringify(msg));
+      if (entry && entry.origin.readyState === WebSocket.OPEN) {
+        safeSend(entry.origin, JSON.stringify(msg));
       }
     }
   });
 
   ws.on("close", () => {
-    if (role === "plugin" && plugin === ws) {
-      plugin = null;
-      console.error("[daemon] plugin disconnected");
-      // Notify all waiting MCPs that their requests cannot be fulfilled.
-      for (const [id, target] of pending) {
+    if (role === "plugin") {
+      const info = plugins.get(ws);
+      plugins.delete(ws);
+      console.error(
+        `[daemon] plugin disconnected: ${info ? describe(info) : "?"} (${openPlugins().length} open)`,
+      );
+      // Notify the MCPs waiting on this plugin that it is gone.
+      for (const [id, entry] of pending) {
+        if (entry.plugin !== ws) continue;
         const errResp: ResponseMessage = {
           id,
           ok: false,
           error: "Figma plugin disconnected before response",
         };
-        safeSend(target, JSON.stringify(errResp));
+        safeSend(entry.origin, JSON.stringify(errResp));
+        pending.delete(id);
       }
-      pending.clear();
     } else if (role === "mcp") {
       mcps.delete(ws);
-      for (const [id, target] of pending) {
-        if (target === ws) pending.delete(id);
+      for (const [id, entry] of pending) {
+        if (entry.origin === ws) pending.delete(id);
       }
       console.error(`[daemon] mcp disconnected (${mcps.size} active)`);
     }

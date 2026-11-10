@@ -8,12 +8,17 @@ export type RequestType =
   | "get_selection"
   | "get_current_page"
   | "get_screenshot"
-  | "place_image";
+  | "place_image"
+  // answered by the bridge daemon itself, not by a plugin
+  | "list_files";
 
 export interface Request {
   id: string;
   type: RequestType;
   payload?: unknown;
+  // Which connected file handles the request (file name, or "figma" /
+  // "figjam"). The daemon strips it before forwarding to the plugin.
+  target?: string;
 }
 
 export interface Response {

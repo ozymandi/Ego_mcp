@@ -146,7 +146,7 @@ export function registerCanvasTools(
     {
       title: "Create a text node",
       description:
-      "Text node. Loads the font first (default Inter Regular; falls back to it if the font is missing).",
+      "Text node. With text_style (name like 'Report/Body' or style id) the style sets font, size and spacing. Otherwise loads font_family/font_style (default Inter Regular); a font that is not installed is an error listing the styles that are, never a silent fallback.",
       inputSchema: {
         x: z.number(),
         y: z.number(),
@@ -157,6 +157,10 @@ export function registerCanvasTools(
           .string()
           .optional()
           .describe("Regular | Bold | Medium | ... Default Regular."),
+        text_style: z
+          .string()
+          .optional()
+          .describe("Local text style name or id; overrides font_family/font_style/font_size."),
         color: colorArg.optional(),
         name: z.string().optional(),
         parent_id: parentArg,
@@ -169,6 +173,7 @@ export function registerCanvasTools(
       font_size,
       font_family,
       font_style,
+      text_style,
       color,
       name,
       parent_id,
@@ -182,22 +187,31 @@ export function registerCanvasTools(
         const sizeCode =
           font_size !== undefined ? `t.fontSize = ${font_size};` : "";
         const code = `
-          const font = { family: ${J(family)}, style: ${J(style)} };
+          const styleRef = ${J(text_style ?? null)};
+          let style = null;
+          if (styleRef) {
+            const styles = await figma.getLocalTextStylesAsync();
+            style = styles.find(s => s.id === styleRef || s.name === styleRef);
+            if (!style) throw new Error('Text style not found: ' + styleRef + '. Local text styles: ' + styles.map(s => s.name).join(', '));
+          }
+          const font = style ? style.fontName : { family: ${J(family)}, style: ${J(style)} };
           try { await figma.loadFontAsync(font); }
           catch (e) {
-            // Fallback to Inter Regular if requested font is unavailable.
-            await figma.loadFontAsync({ family: 'Inter', style: 'Regular' });
-            font.family = 'Inter'; font.style = 'Regular';
+            const all = await figma.listAvailableFontsAsync();
+            const same = all.filter(f => f.fontName.family === font.family).map(f => f.fontName.style);
+            throw new Error('Font not available: ' + font.family + ' ' + font.style + '. ' +
+              (same.length ? 'Installed styles of ' + font.family + ': ' + same.join(', ') : 'Family ' + font.family + ' is not installed; see list_fonts.'));
           }
           const t = figma.createText();
           t.fontName = font;
           t.x = ${x}; t.y = ${y};
           t.characters = ${J(content)};
           t.name = ${J(name ?? content.slice(0, 40))};
-          ${sizeCode}
+          if (style) { await t.setTextStyleIdAsync(style.id); }
+          else { ${sizeCode} }
           ${colorCode}
           ${appendToParent("t", parent_id)}
-          return { id: t.id, name: t.name, type: t.type, font: t.fontName, size: t.fontSize };
+          return { id: t.id, name: t.name, type: t.type, font: t.fontName, size: t.fontSize, text_style: style ? style.name : undefined };
         `;
         return ok(await exec(code));
       } catch (err) {

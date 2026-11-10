@@ -60,6 +60,53 @@ export function registerPageTools(server: McpServer, bridge: PluginBridge): void
   );
 
   server.registerTool(
+    "move_to_page",
+    {
+      title: "Move nodes to another page",
+      description:
+        "Move nodes (with their children, ids unchanged) to another page of the same file, by page id or exact name. Keeps their canvas position unless x,y is given: then the group's top-left lands there. Does not switch the current page.",
+      inputSchema: {
+        node_ids: z.array(z.string().min(1)).min(1),
+        page_id: z.string().optional(),
+        page_name: z.string().optional(),
+        x: z.number().optional(),
+        y: z.number().optional(),
+      },
+    },
+    async ({ node_ids, page_id, page_name, x, y }) => {
+      try {
+        if (!page_id && !page_name) throw new Error("Pass page_id or page_name.");
+        if ((x === undefined) !== (y === undefined)) throw new Error("Pass both x and y, or neither.");
+        return ok(
+          await exec(`
+            const pid = ${J(page_id ?? null)}, pname = ${J(page_name ?? null)};
+            const page = figma.root.children.find(p => (pid && p.id === pid) || (pname && p.name === pname));
+            if (!page) throw new Error('Page not found. Pages: ' + figma.root.children.map(p => p.name + ' (' + p.id + ')').join(', '));
+            await page.loadAsync();
+            const nodes = [], missing = [];
+            for (const id of ${J(node_ids)}) {
+              const n = await figma.getNodeByIdAsync(id);
+              if (!n || n.type === 'PAGE' || n.type === 'DOCUMENT') missing.push(id); else nodes.push(n);
+            }
+            if (!nodes.length) throw new Error('None of the node_ids can be moved: ' + missing.join(', '));
+            const abs = nodes.map(n => ({ x: n.absoluteTransform[0][2], y: n.absoluteTransform[1][2] }));
+            const minX = Math.min(...abs.map(p => p.x)), minY = Math.min(...abs.map(p => p.y));
+            const tx = ${J(x ?? null)}, ty = ${J(y ?? null)};
+            nodes.forEach((n, i) => {
+              page.appendChild(n);
+              n.x = tx === null ? abs[i].x : tx + (abs[i].x - minX);
+              n.y = ty === null ? abs[i].y : ty + (abs[i].y - minY);
+            });
+            return { page: { id: page.id, name: page.name }, moved: nodes.map(n => n.id), missing: missing.length ? missing : undefined };
+          `),
+        );
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
     "zoom_to",
     {
       title: "Zoom viewport to nodes",

@@ -731,25 +731,57 @@ async function screenshot(payload: {
     // image really stays within max_px.
     const rb = "absoluteRenderBounds" in node ? node.absoluteRenderBounds : null;
     const longest = Math.max(w, h, rb ? rb.width : 0, rb ? rb.height : 0, 1);
-    const scale = Math.min(requestedScale, maxPx / longest);
-    const bytes = await (node as SceneNode & {
-      exportAsync: (settings: ExportSettings) => Promise<Uint8Array>;
-    }).exportAsync(
-      format === "SVG"
-        ? { format: "SVG" }
-        : { format, constraint: { type: "SCALE", value: scale } },
-    );
+    let scale = Math.min(requestedScale, maxPx / longest);
+    const exportAt = (s: number) =>
+      (node as SceneNode & {
+        exportAsync: (settings: ExportSettings) => Promise<Uint8Array>;
+      }).exportAsync(
+        format === "SVG"
+          ? { format: "SVG" }
+          : { format, constraint: { type: "SCALE", value: s } },
+      );
+    let bytes = await exportAt(scale);
+    // FigJam sections report no render bounds, and their export still covers
+    // children placed outside them. Check the real pixel size and export
+    // once more at a lower scale when it is over the cap.
+    let size = format === "SVG" ? null : imageSize(bytes);
+    if (size && Math.max(size.width, size.height) > maxPx) {
+      scale = (scale * maxPx) / Math.max(size.width, size.height);
+      bytes = await exportAt(scale);
+      size = imageSize(bytes);
+    }
     out.push({
       id: node.id,
       name: node.name,
       format,
       base64: bytesToBase64(bytes),
       scale: Math.round(scale * 1000) / 1000,
-      width: Math.round(w * scale),
-      height: Math.round(h * scale),
+      width: size ? size.width : Math.round(w * scale),
+      height: size ? size.height : Math.round(h * scale),
     });
   }
   return out;
+}
+
+/** Pixel size from a PNG or JPEG header; null when unknown. */
+function imageSize(b: Uint8Array): { width: number; height: number } | null {
+  if (b.length > 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) {
+    const u32 = (i: number) => ((b[i]! << 24) | (b[i + 1]! << 16) | (b[i + 2]! << 8) | b[i + 3]!) >>> 0;
+    return { width: u32(16), height: u32(20) };
+  }
+  if (b.length > 4 && b[0] === 0xff && b[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) return null;
+      const marker = b[i + 1]!;
+      const len = (b[i + 2]! << 8) | b[i + 3]!;
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return { height: (b[i + 5]! << 8) | b[i + 6]!, width: (b[i + 7]! << 8) | b[i + 8]! };
+      }
+      i += 2 + len;
+    }
+  }
+  return null;
 }
 
 async function placeImage(payload: {

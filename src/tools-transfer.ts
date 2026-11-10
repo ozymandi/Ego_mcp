@@ -26,9 +26,9 @@ export function registerTransferTools(server: McpServer, bridge: PluginBridge): 
       description:
         "Copy nodes from one connected file to another, e.g. a FigJam diagram into the design file: exports SVG in from_file and rebuilds it with createNodeFromSvg in to_file. text 'outline' keeps the exact look with text as vectors; 'editable' keeps text as TEXT nodes, and text_style then restyles all of them (e.g. 'Report/Caption'). The result is a vector frame per node, not live FigJam objects.",
       inputSchema: {
-        from_file: z.string().min(1).describe("Source file name (see list_files) or 'figjam'."),
+        from_file: z.string().min(1).describe("Source file: a `target` from list_files (e.g. 'lenekob [figjam]'), a unique file name, or 'figjam'."),
         node_ids: z.array(z.string().min(1)).min(1).max(50).describe("Node ids in the source file."),
-        to_file: z.string().min(1).describe("Target file name or 'figma'."),
+        to_file: z.string().min(1).describe("Target file: a `target` from list_files (e.g. 'lenekob [figma]'), a unique file name, or 'figma'."),
         parent_id: z.string().optional().describe("Frame in the target file; default: its current page."),
         x: z.number().optional().describe("Top-left of the copied group in the target; default 0,0 of the parent."),
         y: z.number().optional(),

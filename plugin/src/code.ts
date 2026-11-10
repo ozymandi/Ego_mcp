@@ -726,7 +726,11 @@ async function screenshot(payload: {
   for (const node of nodes) {
     const w = "width" in node ? node.width : 0;
     const h = "height" in node ? node.height : 0;
-    const longest = Math.max(w, h, 1);
+    // Export covers the render bounds: children outside a section/frame
+    // that does not clip, strokes, shadows. Size the scale on those so the
+    // image really stays within max_px.
+    const rb = "absoluteRenderBounds" in node ? node.absoluteRenderBounds : null;
+    const longest = Math.max(w, h, rb ? rb.width : 0, rb ? rb.height : 0, 1);
     const scale = Math.min(requestedScale, maxPx / longest);
     const bytes = await (node as SceneNode & {
       exportAsync: (settings: ExportSettings) => Promise<Uint8Array>;

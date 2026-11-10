@@ -31,8 +31,14 @@ function letterSpacingExpr(v: number | string): string {
   throw new Error(`Bad letter_spacing '${v}'. Use a px number or "2%".`);
 }
 
+// Text styles exist only in design files; FigJam has no getLocalTextStylesAsync.
+const DESIGN_ONLY = `
+  if (figma.editorType !== 'figma') throw new Error('Text styles exist only in Figma design files; the selected file "' + figma.root.name + '" is ' + figma.editorType + '. Call select_file with the design file (see list_files).');
+`;
+
 // Snippet: find a local text style by id or exact name into `style`.
 const findStyle = (ref: string) => `
+  ${DESIGN_ONLY}
   const __styles = await figma.getLocalTextStylesAsync();
   const style = __styles.find(s => s.id === ${J(ref)} || s.name === ${J(ref)});
   if (!style) throw new Error('Text style not found: ' + ${J(ref)} + '. Local text styles: ' + __styles.map(s => s.name).join(', '));
@@ -113,6 +119,7 @@ export function registerTextTools(server: McpServer, bridge: PluginBridge): void
       try {
         return ok(
           await exec(`
+            ${DESIGN_ONLY}
             const p = ${J(prefix ?? "")};
             const styles = (await figma.getLocalTextStylesAsync()).filter(s => !p || s.name.indexOf(p) === 0);
             const describe = (s) => { ${STYLE_SUMMARY} };
@@ -158,6 +165,7 @@ export function registerTextTools(server: McpServer, bridge: PluginBridge): void
         if (a.description !== undefined) sets.push(`s.description = ${J(a.description)};`);
         return ok(
           await exec(`
+            ${DESIGN_ONLY}
             const name = ${J(a.name)};
             let s = (await figma.getLocalTextStylesAsync()).find(x => x.name === name);
             const created = !s;

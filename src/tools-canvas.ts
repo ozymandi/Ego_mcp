@@ -190,6 +190,7 @@ export function registerCanvasTools(
           const styleRef = ${J(text_style ?? null)};
           let style = null;
           if (styleRef) {
+            if (figma.editorType !== 'figma') throw new Error('text_style needs a Figma design file; the selected file is ' + figma.editorType + '. Use font_family/font_style here, or select_file the design file.');
             const styles = await figma.getLocalTextStylesAsync();
             style = styles.find(s => s.id === styleRef || s.name === styleRef);
             if (!style) throw new Error('Text style not found: ' + styleRef + '. Local text styles: ' + styles.map(s => s.name).join(', '));

@@ -116,6 +116,7 @@ async function listFiles() {
   return openPlugins()
     .sort((a, b) => a[1].seq - b[1].seq)
     .map(([, i]) => ({
+      target: describe(i), // what select_file / transfer_nodes accept when names clash
       file: i.file ?? null,
       editor_type: i.editorType ?? null,
       current_page: i.currentPage ?? null,
@@ -132,8 +133,19 @@ function route(target: string | null | undefined): { ws?: WebSocket; error?: str
     list.sort((a, b) => b[1].seq - a[1].seq)[0]![0];
   const names = open.map(([, i]) => describe(i)).join("; ");
   if (target) {
-    const t = target.trim().toLowerCase();
-    const byName = open.filter(([, i]) => (i.file ?? "").toLowerCase() === t);
+    // "name", "name [figjam]" (name + editor type) or "figma" / "figjam"
+    const m = target.trim().match(/^(.*?)\s*\[(figma|figjam|dev|slides)\]$/i);
+    const t = (m ? m[1]! : target).trim().toLowerCase();
+    const type = m ? m[2]!.toLowerCase() : null;
+    const byName = open.filter(
+      ([, i]) => (i.file ?? "").toLowerCase() === t && (!type || i.editorType === type),
+    );
+    const types = new Set(byName.map(([, i]) => i.editorType));
+    if (types.size > 1) {
+      return {
+        error: `'${target}' names several connected files of different types (${names}); add the type, e.g. '${byName[0]![1].file} [figma]'.`,
+      };
+    }
     if (byName.length) return { ws: newest(byName) };
     if (t === "figma" || t === "figjam" || t === "dev") {
       const byType = open.filter(([, i]) => i.editorType === t);

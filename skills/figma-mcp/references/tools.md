@@ -72,7 +72,7 @@ Files whose plugin is connected to the bridge (a design file and a FigJam board 
   (no parameters)
 
 ### `select_file`
-Point all canvas tools of this session at one connected file: its exact name, or 'figma' / 'figjam' when only one file of that type is open. Needed only when several files are connected. Pass null to clear.
+Point all canvas tools of this session at one connected file: its exact name, 'name [figma]' / 'name [figjam]' when a design file and a FigJam board share the name (the `target` from list_files), or 'figma' / 'figjam' when only one file of that type is open. Needed only when several files are connected. Pass null to clear.
   - `file: any`
 
 ### `use_figma`

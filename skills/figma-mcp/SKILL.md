@@ -16,7 +16,7 @@ Tool names below are bare (`get_screenshot`). Your client prefixes them with the
 
 1. **Act directly.** When the user asks for something concrete ("create a frame", "move node 12:34", "what is selected"), call that tool right away. Do not check connectivity first: every canvas tool reports a clear error if the daemon or plugin is missing.
 2. Call `bridge_status` only **once at the start of a session**, when the user asks whether Figma is connected, or **after a canvas tool fails** with "not reachable" / "not connected". It reports the open file, editor type, current page and plugin build.
-3. Canvas tools act on **the file and page currently open in Figma desktop**, not on a `file_key`. Several files can be connected at once (the plugin running in each, e.g. a design file and a FigJam board): then `list_files` shows them and `select_file(name)` picks the one canvas tools act on; with one file connected no selection is needed. REST tools take `file_key` or a full Figma URL and work without the plugin (`get_metadata`, `get_node`, `get_components`, `get_styles`, `get_image`, comments, libraries, Code Connect scan).
+3. Canvas tools act on **the file and page currently open in Figma desktop**, not on a `file_key`. Several files can be connected at once (the plugin running in each, e.g. a design file and a FigJam board): then `list_files` shows them and `select_file(target)` picks the one canvas tools act on — use the `target` it lists (`lenekob [figma]`, `lenekob [figjam]`), since a board and a design file often share a name; with one file connected no selection is needed. Text styles exist only in design files. REST tools take `file_key` or a full Figma URL and work without the plugin (`get_metadata`, `get_node`, `get_components`, `get_styles`, `get_image`, comments, libraries, Code Connect scan).
 4. If the plugin is disconnected, tell the user to open Plugins → Development → Gemma 4 MCP Bridge and press Reconnect. Do not retry in a loop.
 
 ## 2. Workflow
@@ -57,7 +57,7 @@ Tool names below are bare (`get_screenshot`). Your client prefixes them with the
 | Task | Tools |
 |------|-------|
 | What is open / selected | `get_current_page`, `get_selection`, `bridge_status` |
-| Several open files (design + FigJam) | `list_files`, `select_file(name \| 'figma' \| 'figjam')` |
+| Several open files (design + FigJam) | `list_files`, `select_file('name [figma]' \| 'name [figjam]' \| unique name \| 'figma' \| 'figjam')` |
 | Fonts and text styles | `list_fonts(family)`, `list_text_styles(prefix)`, `create_text_style(name, font_family, font_style, font_size, line_height?, letter_spacing?, …)`, `apply_text_style(node_ids, style, descendants?, range?)`, `create_text(…, text_style)` |
 | Find nodes on the page | `find_nodes(name_pattern?, type?, limit?)` |
 | See it | `get_screenshot(node_ids?, format?, scale?)` — omit `node_ids` for the selection |
@@ -125,7 +125,8 @@ Worked examples: `references/snippets.md`. Wrong/right pairs: `references/gotcha
 |----------------|-------|-----|
 | `Bridge daemon not reachable` | daemon died | call `bridge_status` once (it restarts the daemon); if still unreachable, ask the user to check `daemon.log` or run `start-bridge.bat` |
 | `Figma plugin not connected` / `disconnected before response` | plugin window closed | ask the user to reopen the plugin and press Reconnect |
-| `Several Figma files are connected` | more than one file has the plugin running and none is selected | `select_file` with one of the names in the error |
+| `Several Figma files are connected` / `names several connected files of different types` | more than one file has the plugin running and none (or an ambiguous name) is selected | `select_file` with one of the `name [type]` targets in the error |
+| `Text styles exist only in Figma design files` | a FigJam board is selected | `select_file` the design file |
 | `Font not available: <family> <style>. Installed styles of …` | the style name does not exist for that family (Futura PT has Book, not Regular) | use one of the listed styles, or a text style |
 | `Node not found` / `does not exist` / `cannot read property ... of null` | wrong id, node on another page, node was deleted | `setCurrentPageAsync` to the node's page first (rule 18); otherwise `find_nodes` again; do not reuse ids from a failed call |
 | `unloaded font` | text edited without `loadFontAsync` | load the font (rule 4) and retry |

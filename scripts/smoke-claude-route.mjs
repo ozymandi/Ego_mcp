@@ -88,8 +88,14 @@ if (status.data?.plugin !== "connected") process.exit(1);
 const lf = await call("list_files");
 const files = lf.data?.files ?? [];
 check("list_files", lf.ok && files.length >= 1, files.map((f) => `${f.file} [${f.editor_type}] build ${f.build}`).join("; "));
-const designName = opt("design", files.find((f) => f.editor_type === "figma")?.file);
-const figjamName = opt("figjam", files.find((f) => f.editor_type === "figjam")?.file);
+// `target` is "name [type]", unambiguous even when the board and the design file share a name
+const designName = opt("design", files.find((f) => f.editor_type === "figma")?.target);
+const figjamName = opt("figjam", files.find((f) => f.editor_type === "figjam")?.target);
+const sameName = files.filter((f) => f.file === files.find((g) => g.editor_type === "figma")?.file).length > 1;
+if (sameName) {
+  const amb = await call("select_file", { file: files.find((f) => f.editor_type === "figma").file });
+  check("ambiguous bare name -> error asking for the type", !amb.ok && /add the type/.test(amb.text), amb.text);
+}
 check("design file connected", Boolean(designName), designName);
 
 if (files.length > 1) {
@@ -97,7 +103,7 @@ if (files.length > 1) {
   check("several files + no selection -> error naming the files", !unsel.ok && /Several Figma files/.test(unsel.text), unsel.text);
 }
 const sel = await call("select_file", { file: designName });
-check("select_file design", sel.ok && sel.data?.selected_file === designName, sel.text);
+check("select_file design", sel.ok && sel.data?.editor_type === "figma", sel.text);
 
 // --- fonts and styles (read-only) -------------------------------------------
 const fonts = await call("list_fonts", { family: FAMILY });
@@ -204,7 +210,7 @@ try {
           s.shapeType = 'ROUNDED_RECTANGLE';
           await figma.loadFontAsync(s.text.fontName);
           s.text.characters = txt;
-          s.x = -20000 + x; s.y = -20000; s.resize(200, 100);
+          s.resize(200, 100);
           s.name = 'smoke-cc-shape';
           return s;
         };
@@ -217,9 +223,14 @@ try {
         c.connectorStart = { endpointNodeId: a.id, magnet: 'AUTO' };
         c.connectorEnd = { endpointNodeId: b.id, magnet: 'AUTO' };
         for (const n of [a, b, c]) sec.appendChild(n);
-        return { section: sec.id, editor: figma.editorType, fonts: a.text.fontName };
+        // inside a section x/y are relative to it
+        a.x = 40; a.y = 50; b.x = 360; b.y = 50;
+        return { section: sec.id, editor: figma.editorType, fonts: a.text.fontName,
+          section_size: [sec.width, sec.height] };
       `,
     });
+    const fjs = await call("list_text_styles", {});
+    check("text style tools in FigJam -> clear error", !fjs.ok && /only in Figma design files/.test(fjs.text), fjs.text);
     check("draw test diagram in FigJam", draw2.ok && draw2.data?.result?.editor === "figjam", draw2.text);
     const sectionId = draw2.data?.result?.section;
     if (sectionId) created.figjam.push(sectionId);
@@ -230,8 +241,8 @@ try {
 
     const tr1 = await call("transfer_nodes", { from_file: figjamName, node_ids: [sectionId], to_file: designName, parent_id: frameId, text: "outline" });
     check("transfer_nodes outline", tr1.ok && tr1.data?.to?.created?.length === 1, tr1.text);
-    const tr2 = await call("transfer_nodes", { from_file: figjamName, node_ids: [sectionId], to_file: designName, parent_id: frameId, text: "editable", text_style: body.name });
-    check(`transfer_nodes editable + ${body.name}`, tr2.ok && tr2.data?.to?.text_nodes >= 2 && tr2.data?.to?.text_styled === tr2.data?.to?.text_nodes, tr2.text);
+    const tr2 = await call("transfer_nodes", { from_file: figjamName, node_ids: [sectionId], to_file: designName, parent_id: frameId, text: "editable", text_style: body.name, scale: 0.5 });
+    check(`transfer_nodes editable + ${body.name}, scale 0.5`, tr2.ok && tr2.data?.to?.text_nodes >= 2 && tr2.data?.to?.text_styled === tr2.data?.to?.text_nodes && Math.abs(tr2.data?.to?.created?.[0]?.width * 2 - tr1.data?.to?.created?.[0]?.width) <= 2, tr2.text);
     const tshot = await call("get_screenshot", { node_ids: [frameId], scale: 1 });
     info("design after transfer", saveShot("design-after-transfer", tshot) ?? tshot.text);
   }

@@ -356,7 +356,7 @@ server.registerTool(
   {
     title: "Select the target Figma file",
     description:
-      "Point all canvas tools of this session at one connected file: its exact name, or 'figma' / 'figjam' when only one file of that type is open. Needed only when several files are connected. Pass null to clear.",
+      "Point all canvas tools of this session at one connected file: its exact name, 'name [figma]' / 'name [figjam]' when a design file and a FigJam board share the name (the `target` from list_files), or 'figma' / 'figjam' when only one file of that type is open. Needed only when several files are connected. Pass null to clear.",
     inputSchema: {
       file: z.string().min(1).nullable(),
     },
@@ -367,19 +367,20 @@ server.registerTool(
         bridge.setTarget(null);
         return { selected_file: null };
       }
-      const files = await bridge.listFiles();
-      const t = file.trim().toLowerCase();
-      const byType = files.filter((f) => f.editor_type === t);
-      const match =
-        files.find((f) => (f.file ?? "").toLowerCase() === t) ??
-        (byType.length === 1 ? byType[0] : undefined);
-      if (!match) {
-        throw new Error(
-          `No connected file matches '${file}'. Connected: ${files.map((f) => `${f.file} [${f.editor_type}]`).join("; ") || "none"}.`,
-        );
-      }
+      // The daemon resolves the target exactly as it will for every later
+      // request, so a ping through it is the validation.
+      const ping = (await bridge.send("ping", undefined, 5_000, file)) as {
+        fileName?: string;
+        editorType?: string;
+        currentPage?: { name?: string };
+      };
       bridge.setTarget(file);
-      return { selected_file: match.file, editor_type: match.editor_type, current_page: match.current_page };
+      return {
+        selected_file: file,
+        file: ping.fileName,
+        editor_type: ping.editorType,
+        current_page: ping.currentPage?.name,
+      };
     }),
 );
 

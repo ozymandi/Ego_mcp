@@ -129,7 +129,7 @@ export class PluginBridge {
 
   /** Files whose plugin is connected to the daemon (answered by the daemon). */
   async listFiles(): Promise<
-    { file: string | null; editor_type: string | null; current_page: string | null; build: string | null }[]
+    { target: string; file: string | null; editor_type: string | null; current_page: string | null; build: string | null }[]
   > {
     const r = (await this.send("list_files", undefined, 8_000)) as { files?: unknown };
     return Array.isArray(r?.files) ? (r.files as never[]) : [];

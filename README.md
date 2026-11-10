@@ -150,7 +150,7 @@ All through the plugin, so variables work on every Figma plan.
 
 | Tool | Purpose |
 |------|---------|
-| `list_files`, `select_file` | Every file where the plugin runs is its own connection (e.g. a design file and a FigJam board). `select_file(name \| 'figma' \| 'figjam')` points the session's canvas tools at one; with a single file nothing changes |
+| `list_files`, `select_file` | Every file where the plugin runs is its own connection (e.g. a design file and a FigJam board). `select_file('name [figma]' \| 'name [figjam]' \| unique name \| 'figma' \| 'figjam')` points the session's canvas tools at one; with a single file nothing changes |
 | `list_fonts` | Fonts Figma desktop sees on this machine, local and Adobe Fonts (the hosted Figma MCP cannot load those) |
 | `list_text_styles`, `create_text_style`, `apply_text_style` | Read, create/update (by name) and apply local text styles; `apply_text_style` also takes containers (`descendants`) and a character `range` |
 | `create_text(text_style)` | Text from a style. A font that is not installed is now an error listing the installed styles of that family instead of a silent Inter fallback |
@@ -471,7 +471,9 @@ and editor type, answers `list_files` itself, and routes every request by its
 `transfer_nodes`). With one file connected no target is needed; with several
 and none selected, canvas tools fail with the list of files instead of
 guessing. A dev plugin does not get `figma.fileKey`, so files are told apart by
-name and editor type.
+name and editor type: `list_files` gives each a `target` such as
+`lenekob [figjam]`, and a bare name shared by a board and a design file is
+rejected as ambiguous.
 
 ## Notes
 

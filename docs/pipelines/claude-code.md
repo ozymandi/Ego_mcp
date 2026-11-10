@@ -56,21 +56,27 @@ Every file with the plugin running is its own connection to the daemon.
 
 ```
 > mcp__figma-desktop__list_files
-  { files: [ { file: "lenekob", editor_type: "figma", current_page: "Styles" },
-             { file: "lenekob diagrams", editor_type: "figjam", current_page: "Page 1" } ],
+  { files: [ { target: "lenekob [figma]",  file: "lenekob", editor_type: "figma",  current_page: "Styles" },
+             { target: "lenekob [figjam]", file: "lenekob", editor_type: "figjam", current_page: "Page 1" } ],
     selected_file: null }
-> mcp__figma-desktop__select_file { file: "lenekob" }
+> mcp__figma-desktop__select_file { file: "lenekob [figma]" }
 ```
 
 - One file connected: nothing to select, everything works as before.
 - Several connected and none selected: canvas tools fail with
   "Several Figma files are connected (…)" and the names; call `select_file`.
-- `select_file` takes the exact file name, or `figma` / `figjam` when only
-  one file of that type is open. The selection lasts for the MCP server
-  process (one Claude Code session).
-- Files are told apart by name: a development plugin does not get
-  `figma.fileKey`. Two open files with the same name and type: the most
-  recently connected one wins, so give them distinct names.
+- `select_file` takes the `target` from `list_files` (`name [figma]`,
+  `name [figjam]`), a file name that is unique among the connected files,
+  or `figma` / `figjam` when only one file of that type is open. The
+  selection lasts for the MCP server process (one Claude Code session).
+- Files are told apart by name and editor type: a development plugin does
+  not get `figma.fileKey`. A design file and a FigJam board often share the
+  project name (lenekob does); a bare name is then an error asking for the
+  type. Two open files with the same name and the same type: the most
+  recently connected one wins.
+- Text styles exist only in design files. With a FigJam board selected the
+  text-style tools say so and name `select_file`; `create_text` still works
+  there with `font_family`/`font_style`.
 - The plugin has to stay open in each file. A plugin window closed by Figma
   (tab closed, plugin re-run) reconnects when it is opened again.
 
@@ -104,8 +110,8 @@ The Plugin API cannot copy nodes between files. With both files connected,
 `createNodeFromSvg` in the target.
 
 ```
-> transfer_nodes { from_file: "lenekob diagrams", node_ids: ["3:120"],
-                   to_file: "lenekob", parent_id: "40:2", x: 48, y: 300,
+> transfer_nodes { from_file: "lenekob [figjam]", node_ids: ["3:120"],
+                   to_file: "lenekob [figma]", parent_id: "40:2", x: 48, y: 300,
                    text: "editable", text_style: "Report/Caption" }
   { to: { created: [{ id: "41:7", name: "Funnel", width: 520, height: 240 }],
           text_nodes: 9, text_styled: 9, fonts: ["Futura PT Book"] } }
@@ -124,7 +130,20 @@ The Plugin API cannot copy nodes between files. With both files connected,
   file. Figma converts FigJam objects into design layers itself; nothing can
   trigger that from a plugin.
 
-What survives the SVG trip, checked live on 2026-11-11: see "Verified" below.
+What survives the SVG trip (checked live on 2026-11-11, a FigJam section
+with two rounded shapes and an elbow connector):
+
+| | `outline` | `editable` + `text_style` |
+|---|---|---|
+| Shapes, strokes, corner radii, connector and arrowhead | as in FigJam | as in FigJam |
+| Section | white rounded frame with its border (FigJam title is not exported) | same |
+| Text | vectors in the FigJam font (Inter Medium), exact look | TEXT nodes; the style replaces font and size (Futura PT Book 10 for `Report/Body`) |
+| Text position | exact | keeps the left edge of the original line, so a centred label drifts left when the new style is smaller or narrower; re-centre or align by hand |
+| Editability in the design file | vectors only | text editable, shapes are vectors |
+| `scale: 0.5` | width and height halve | same; text is restyled after scaling, so the style's size wins |
+
+A section 600x200 comes in as a 680x280 frame: the export covers its render
+bounds. Inside a FigJam section, child x/y are relative to the section.
 
 ## Live check
 
@@ -148,18 +167,29 @@ Medium / Demi / Bold listed; 13 `Report/*` styles read; text created from
 style created, updated, applied (node, descendants, range); `color/text/primary`
 bound to a fill and `spacing/4` to padding; `move_to_page` to Page 1 and back.
 
+2026-11-11, both `lenekob [figma]` and `lenekob [figjam]` connected — ALL
+PASS: a bare `lenekob` rejected as ambiguous; no selection rejected with the
+list; text-style tools in FigJam give the "design files only" error; test
+diagram drawn in FigJam, transferred `outline` (680x280, text as vectors)
+and `editable` + `Report/Body` + `scale: 0.5` (2 TEXT nodes restyled to
+Futura PT Book); both files swept clean afterwards.
+
+Not covered by the check: stickies, FigJam tables, images, widgets, very
+large boards (SVG size), and the plugin's `get_screenshot` render-bounds fix
+(needs the plugin re-run in Figma to load the new build).
+
 ## Example session
 
 ```
 > Use figma-desktop. Build the A4 page "03 Market" on page "Brief" from the
   outline in brief/03.md with the Report/* styles and the Spacing variables.
-  mcp__figma-desktop__list_files → select_file "lenekob"
+  mcp__figma-desktop__list_files → select_file "lenekob [figma]"
   mcp__figma-desktop__list_text_styles {prefix: "Report/"}
   mcp__figma-desktop__list_variables {name_pattern: "spacing|color"}
   mcp__figma-desktop__create_frame {x: 0, y: 0, width: 595, height: 842, name: "03 Market"}
   mcp__figma-desktop__set_auto_layout … → bind_variables (padding, gap, fill)
   mcp__figma-desktop__create_text {…, text_style: "Report/H1"} ×N
-  mcp__figma-desktop__transfer_nodes {from_file: "figjam", …, text_style: "Report/Caption"}
+  mcp__figma-desktop__transfer_nodes {from_file: "lenekob [figjam]", to_file: "lenekob [figma]", …, text_style: "Report/Caption"}
   mcp__figma-desktop__get_screenshot {node_ids: ["…"]}
 ```
 

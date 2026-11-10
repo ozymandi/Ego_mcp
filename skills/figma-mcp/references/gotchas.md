@@ -161,6 +161,36 @@ return frame;
 return { created: [frame.id, title.id], width: frame.width };
 ```
 
+## Fills with a PATTERN paint cannot be written back
+
+```js
+// WRONG — the validator rejects PATTERN on write; "fixing" it by filtering the
+// pattern out deletes the designer's texture and no script can put it back
+n.fills = n.fills.map(f => f.type === 'GRADIENT_LINEAR' ? withBoundStops(f) : f);
+// Error: Invalid discriminator value. Expected 'SOLID' | 'SHADER' | ... at [1].type
+n.fills = n.fills.filter(f => f.type !== 'PATTERN');   // never
+
+// RIGHT — detect, skip, report
+if (n.fills.some(f => f.type === 'PATTERN')) skipped.push(n.id);
+else n.fills = n.fills.map(f => f.type === 'SOLID' ? figma.variables.setBoundVariableForPaint(f, 'color', v) : f);
+```
+
+Inserting a PATTERN paint copied from another node fails the same way; only the designer can restore it (copy/paste properties in the UI). SKILL.md house rule 13.
+
+## Image fills use `imageHash`, not `imageRef`
+
+```js
+// WRONG — the paint validator rejects imageRef in this plugin build
+t.fills = [{ type: 'IMAGE', scaleMode: 'FILL', imageRef: imgNode.fills[0].imageRef }];
+// Error: Required value missing at [0].imageHash / Unrecognized key(s): 'imageRef'
+
+// RIGHT — clone the whole paint from a node that already carries the image
+const paint = Object.assign({}, imgNode.fills[0], { scaleMode: 'FILL' });
+t.fills = [paint];
+```
+
+The import tools report the node's `image_hash`; the paint object of any existing image node already contains everything the validator wants (`imageHash`, `imageTransform`, `scaleMode`). Cloning it sidesteps guessing the key names. Full pipeline: `references/stock-photos.md`.
+
 ## Instances from a library component
 
 ```js
@@ -260,7 +290,7 @@ createAutoLayout('VERTICAL');
 
 ## One call, many items
 
-Clients such as Hermes allow one MCP tool call per turn. Thirteen variables as thirteen `create_variable` calls is thirteen turns; use `create_variables` with the list, and `bind_variables` for a component's bindings. Do not fall back to raw `figma.variables` JavaScript for this — the argument order (`createVariable(name, collection, type)`) is the most common failure in logs.
+Batch independent calls in the same turn instead of one call per turn — imports, screenshots and list tools can run in parallel. Thirteen variables as thirteen `create_variable` calls is still bad: use `create_variables` with the list, and `bind_variables` for a component's bindings. Do not fall back to raw `figma.variables` JavaScript for this — the argument order (`createVariable(name, collection, type)`) is the most common failure in logs.
 
 ## Things that do not exist in this sandbox
 

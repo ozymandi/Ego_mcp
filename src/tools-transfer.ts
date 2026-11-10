@@ -24,7 +24,7 @@ export function registerTransferTools(server: McpServer, bridge: PluginBridge): 
     {
       title: "Copy nodes from one open file to another (via SVG)",
       description:
-        "Copy nodes from one connected file to another, e.g. a FigJam diagram into the design file: exports SVG in from_file and rebuilds it with createNodeFromSvg in to_file. text 'outline' keeps the exact look with text as vectors; 'editable' keeps text as TEXT nodes, and text_style then restyles all of them (e.g. 'Report/Caption'). The result is a vector frame per node, not live FigJam objects.",
+        "Copy nodes from one connected file to another, e.g. a FigJam diagram into the design file: exports SVG in from_file and rebuilds it with createNodeFromSvg in to_file. text 'outline' keeps the exact look with text as vectors; 'editable' keeps text as TEXT nodes, and text_style then restyles all of them (e.g. 'Report/Caption') on their source anchor: shape and connector labels stay centred, sticky and left-aligned text keeps its top-left. The result is a vector frame per node, not live FigJam objects.",
       inputSchema: {
         from_file: z.string().min(1).describe("Source file: a `target` from list_files (e.g. 'lenekob [figjam]'), a unique file name, or 'figjam'."),
         node_ids: z.array(z.string().min(1)).min(1).max(50).describe("Node ids in the source file."),
@@ -66,12 +66,26 @@ export function registerTransferTools(server: McpServer, bridge: PluginBridge): 
                 out.push({ id: n.id, name: n.name, type: n.type, x: b.x, y: b.y, svg });
               }
               if (missing.length) throw new Error('Not found or not exportable in the source file: ' + missing.join(', '));
-              return { editor: figma.editorType, file: figma.root.name, nodes: out };
+              // How each text is anchored in the source, so a restyled copy can
+              // keep the same anchor. FigJam text sublayers have no alignment
+              // property: shapes and connector labels are centred, stickies and
+              // code blocks start top-left.
+              const anchors = [];
+              const byType = { SHAPE_WITH_TEXT: ['CENTER', 'CENTER'], CONNECTOR: ['CENTER', 'CENTER'], STICKY: ['LEFT', 'TOP'], CODE_BLOCK: ['LEFT', 'TOP'] };
+              const visit = (n) => {
+                if (n.type === 'TEXT') anchors.push({ chars: n.characters, h: n.textAlignHorizontal, v: n.textAutoResize === 'NONE' || n.textAutoResize === 'TRUNCATE' ? n.textAlignVertical : 'TOP' });
+                else if (byType[n.type] && n.text && typeof n.text.characters === 'string') anchors.push({ chars: n.text.characters, h: byType[n.type][0], v: byType[n.type][1] });
+                // a sticky's author label is exported too; it sits bottom-left
+                if (n.type === 'STICKY' && n.authorVisible && n.authorName) anchors.push({ chars: n.authorName, h: 'LEFT', v: 'BOTTOM' });
+                if ('children' in n) for (const c of n.children) visit(c);
+              };
+              for (const id of ${J(node_ids)}) visit(await figma.getNodeByIdAsync(id));
+              return { editor: figma.editorType, file: figma.root.name, nodes: out, anchors: anchors.filter(a => a.chars && a.chars.trim()) };
             `,
           },
           120_000,
           from_file,
-        )) as { editor: string; file: string; nodes: Exported[] };
+        )) as { editor: string; file: string; nodes: Exported[]; anchors: { chars: string; h: string; v: string }[] };
 
         const items = exported.nodes.map((n) => ({ name: n.name, type: n.type, x: n.x, y: n.y, svg: n.svg }));
         const svgBytes = items.reduce((a, n) => a + n.svg.length, 0);
@@ -104,16 +118,41 @@ export function registerTransferTools(server: McpServer, bridge: PluginBridge): 
                 }
                 const styleRef = ${J(text_style ?? null)};
                 let styled = 0;
+                const anchorCount = {};
                 if (styleRef) {
                   const styles = await figma.getLocalTextStylesAsync();
                   const st = styles.find(s => s.id === styleRef || s.name === styleRef);
                   if (!st) throw new Error('Text style not found in the target file: ' + styleRef + '. Local text styles: ' + styles.map(s => s.name).join(', '));
                   await figma.loadFontAsync(st.fontName);
+                  // Match each imported TEXT to its source text (exact, then
+                  // the source line it was split from) to learn its anchor.
+                  const anchors = ${J(exported.anchors ?? [])};
+                  const used = new Set();
+                  const norm = (s) => s.replace(/\\s+/g, ' ').trim();
+                  const anchorFor = (chars) => {
+                    const c = norm(chars);
+                    let i = anchors.findIndex((a, j) => !used.has(j) && norm(a.chars) === c);
+                    if (i >= 0) { used.add(i); return anchors[i]; }
+                    i = anchors.findIndex(a => c && norm(a.chars).indexOf(c) >= 0);
+                    return i >= 0 ? anchors[i] : null;
+                  };
                   for (const t of texts) {
                     const len = t.characters.length;
                     const fonts = len ? t.getRangeAllFontNames(0, len) : [];
                     for (const fn of fonts) { try { await figma.loadFontAsync(fn); } catch (e) {} }
+                    const a = anchorFor(t.characters);
+                    // measure the original run at its natural size, restyle, then
+                    // put the new run on the same anchor point
+                    if (t.textAutoResize !== 'WIDTH_AND_HEIGHT') t.textAutoResize = 'WIDTH_AND_HEIGHT';
+                    const x0 = t.x, y0 = t.y, w0 = t.width, h0 = t.height;
                     await t.setTextStyleIdAsync(st.id);
+                    const h = a ? a.h : 'LEFT', v = a ? a.v : 'TOP';
+                    if (h === 'CENTER' || h === 'JUSTIFIED') t.x = x0 + (w0 - t.width) / 2;
+                    else if (h === 'RIGHT') t.x = x0 + w0 - t.width;
+                    if (v === 'CENTER') t.y = y0 + (h0 - t.height) / 2;
+                    else if (v === 'BOTTOM') t.y = y0 + h0 - t.height;
+                    if (h === 'CENTER' || h === 'RIGHT') t.textAlignHorizontal = h;
+                    anchorCount[a ? h.toLowerCase() : 'unmatched'] = (anchorCount[a ? h.toLowerCase() : 'unmatched'] || 0) + 1;
                     styled++;
                   }
                 }
@@ -127,6 +166,7 @@ export function registerTransferTools(server: McpServer, bridge: PluginBridge): 
                   created: created.map(n => ({ id: n.id, name: n.name, width: Math.round(n.width), height: Math.round(n.height) })),
                   text_nodes: texts.length,
                   text_styled: styled || undefined,
+                  text_anchors: styled ? anchorCount : undefined,
                   fonts: Object.keys(fonts),
                 };
               } catch (e) {

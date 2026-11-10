@@ -136,9 +136,10 @@ with two rounded shapes and an elbow connector):
 | | `outline` | `editable` + `text_style` |
 |---|---|---|
 | Shapes, strokes, corner radii, connector and arrowhead | as in FigJam | as in FigJam |
+| Sticky | coloured square with its shadow and the author label | same; the author label is a TEXT node too (hide the author in FigJam, or delete it after the transfer) |
 | Section | white rounded frame with its border (FigJam title is not exported) | same |
 | Text | vectors in the FigJam font (Inter Medium), exact look | TEXT nodes; the style replaces font and size (Futura PT Book 10 for `Report/Body`) |
-| Text position | exact | keeps the left edge of the original line, so a centred label drifts left when the new style is smaller or narrower; re-centre or align by hand |
+| Text position | exact | each label keeps its source anchor after the restyle: shape and connector labels stay centred, sticky and left-aligned text keeps its top-left, a sticky's author label its bottom-left; right-aligned FigJam text keeps its right edge |
 | Editability in the design file | vectors only | text editable, shapes are vectors |
 | `scale: 0.5` | width and height halve | same; text is restyled after scaling, so the style's size wins |
 
@@ -174,7 +175,9 @@ diagram drawn in FigJam, transferred `outline` (680x280, text as vectors)
 and `editable` + `Report/Body` + `scale: 0.5` (2 TEXT nodes restyled to
 Futura PT Book); both files swept clean afterwards.
 
-Not covered by the check: stickies, FigJam tables, images, widgets, very
+Anchors (same run): `Brief` / `Design` keep their centre to 1.5 px with Inter 16 → Futura PT Book 10, the sticky text keeps its top-left; the response reports `text_anchors` (`center`, `left`, `right`, `unmatched` — unmatched text keeps its top-left). Multi-line text that the SVG splits into one TEXT per line keeps each line's anchor; line gaps stay as in the source.
+
+Not covered by the check: FigJam tables, images, widgets, very
 large boards (SVG size), and the plugin's `get_screenshot` render-bounds fix
 (needs the plugin re-run in Figma to load the new build).
 

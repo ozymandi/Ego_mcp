@@ -216,15 +216,19 @@ try {
         };
         const sec = figma.createSection();
         sec.name = 'smoke-cc-section';
-        sec.x = -20040; sec.y = -20040; sec.resizeWithoutConstraints(600, 200);
+        sec.x = -20040; sec.y = -20040; sec.resizeWithoutConstraints(600, 460);
         const a = await mk('Brief', 0), b = await mk('Design', 320);
         const c = figma.createConnector();
         c.name = 'smoke-cc-connector';
         c.connectorStart = { endpointNodeId: a.id, magnet: 'AUTO' };
         c.connectorEnd = { endpointNodeId: b.id, magnet: 'AUTO' };
-        for (const n of [a, b, c]) sec.appendChild(n);
+        const st = figma.createSticky();
+        st.name = 'smoke-cc-sticky';
+        await figma.loadFontAsync(st.text.fontName);
+        st.text.characters = 'Left note';
+        for (const n of [a, b, c, st]) sec.appendChild(n);
         // inside a section x/y are relative to it
-        a.x = 40; a.y = 50; b.x = 360; b.y = 50;
+        a.x = 40; a.y = 50; b.x = 360; b.y = 50; st.x = 40; st.y = 180;
         return { section: sec.id, editor: figma.editorType, fonts: a.text.fontName,
           section_size: [sec.width, sec.height] };
       `,
@@ -243,7 +247,35 @@ try {
     check("transfer_nodes outline", tr1.ok && tr1.data?.to?.created?.length === 1, tr1.text);
     const tr2 = await call("transfer_nodes", { from_file: figjamName, node_ids: [sectionId], to_file: designName, parent_id: frameId, text: "editable", text_style: body.name, scale: 0.5 });
     check(`transfer_nodes editable + ${body.name}, scale 0.5`, tr2.ok && tr2.data?.to?.text_nodes >= 2 && tr2.data?.to?.text_styled === tr2.data?.to?.text_nodes && Math.abs(tr2.data?.to?.created?.[0]?.width * 2 - tr1.data?.to?.created?.[0]?.width) <= 2, tr2.text);
-    const tshot = await call("get_screenshot", { node_ids: [frameId], scale: 1 });
+    // anchors: the same labels without and with a smaller style must share
+    // their centre (shape labels) or their top-left (sticky text)
+    const tr3 = await call("transfer_nodes", { from_file: figjamName, node_ids: [sectionId], to_file: designName, parent_id: frameId, text: "editable" });
+    const tr4 = await call("transfer_nodes", { from_file: figjamName, node_ids: [sectionId], to_file: designName, parent_id: frameId, text: "editable", text_style: body.name });
+    info("text anchors", JSON.stringify(tr4.data?.to?.text_anchors));
+    const boxes = await call("use_figma", {
+      code: `
+        const read = async (id) => {
+          const f = await figma.getNodeByIdAsync(id);
+          const fx = f.absoluteTransform[0][2], fy = f.absoluteTransform[1][2];
+          const out = {};
+          for (const t of f.findAllWithCriteria({ types: ['TEXT'] })) {
+            out[t.characters.trim()] = { x: t.absoluteTransform[0][2] - fx, y: t.absoluteTransform[1][2] - fy, w: t.width, h: t.height, size: t.fontSize };
+          }
+          return out;
+        };
+        return { plain: await read(${JSON.stringify(tr3.data?.to?.created?.[0]?.id)}), styled: await read(${JSON.stringify(tr4.data?.to?.created?.[0]?.id)}) };
+      `,
+    });
+    const P = boxes.data?.result?.plain ?? {}, S = boxes.data?.result?.styled ?? {};
+    info("texts in the copy", Object.keys(S).map((k) => JSON.stringify(k)).join(", "));
+    const near = (a, b) => Math.abs(a - b) <= 1.5;
+    for (const label of ["Brief", "Design"]) {
+      const p = P[label], q = S[label];
+      check(`anchor: '${label}' stays centred after restyle`, p && q && q.size !== p.size && near(p.x + p.w / 2, q.x + q.w / 2) && near(p.y + p.h / 2, q.y + q.h / 2), JSON.stringify({ p, q }));
+    }
+    const sp = P["Left note"], sq = S["Left note"];
+    check("anchor: sticky text keeps its top-left", sp && sq && near(sp.x, sq.x) && near(sp.y, sq.y), JSON.stringify({ sp, sq }));
+    const tshot = await call("get_screenshot", { node_ids: [tr4.data?.to?.created?.[0]?.id], scale: 1 });
     info("design after transfer", saveShot("design-after-transfer", tshot) ?? tshot.text);
   }
 } catch (err) {

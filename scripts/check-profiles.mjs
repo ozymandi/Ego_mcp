@@ -1,7 +1,7 @@
 // Checks that every registered tool is in a profile (core/design) or marked
 // full-only in src/profiles.ts, and writes scripts/eval/profiles.json from
 // the same lists. Runs at the end of `npm run build`.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -34,10 +34,11 @@ const known = new Set([...PROFILES.core, ...PROFILES.design, ...FULL_ONLY]);
 const registered = new Set(names);
 const missing = names.filter((n) => !known.has(n));
 const stale = [...known].filter((n) => !registered.has(n));
-writeFileSync(
-  path.join(root, "scripts", "eval", "profiles.json"),
-  JSON.stringify({ core: [...PROFILES.core], design: [...PROFILES.design], full: null }, null, 2) + "\n",
-);
+// Rewrite only when the lists changed, so a build leaves the tree clean.
+const profilesFile = path.join(root, "scripts", "eval", "profiles.json");
+const profilesJson = JSON.stringify({ core: [...PROFILES.core], design: [...PROFILES.design], full: null }, null, 2) + "\n";
+const current = existsSync(profilesFile) ? readFileSync(profilesFile, "utf8").replace(/\r\n/g, "\n") : null;
+if (current !== profilesJson) writeFileSync(profilesFile, profilesJson);
 console.log(`profiles: ${names.length} tools; core ${PROFILES.core.length}, design ${PROFILES.design.length}, full-only ${FULL_ONLY.length}`);
 if (stale.length) console.log(`profiles: listed but not registered: ${stale.join(", ")}`);
 if (missing.length) {

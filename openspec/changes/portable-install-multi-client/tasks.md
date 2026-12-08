@@ -8,7 +8,7 @@ Constraints for every group: do not change the designer's Figma files; do not ru
 - [x] 1.2 Add `files` (dist, plugin/dist, plugin/manifest.json, skills, autostart scripts, .env.example) and `prepare: npm run build` to `package.json`; verify `npm pack --dry-run` lists `dist/server.js`, `dist/daemon.js`, `plugin/dist/code.js`, `plugin/dist/ui.html`, `skills/figma-mcp/SKILL.md`
 - [x] 1.3 Add `dist/cli.js` as the `bin` entry that starts the server when given no known subcommand; verify an MCP `initialize` + `tools/list` over stdio through `node dist/cli.js` returns the same tool count as `node dist/server.js`
 - [x] 1.4 `scripts/release.mjs` (`npm run release`): build, pack as `gemma-figma-mcp.tgz`, install it with `npm install -g --prefix <temp>`, check the files from 1.2 and that the installed `gemma-figma-mcp` answers an MCP `initialize` + `tools/list`; `--publish` runs `gh release create v<version> --latest` with the asset; verify a run without `--publish` passes and publishes nothing
-- [ ] 1.5 Publish the first release only on the designer's word; verify `npm install -g --prefix <temp> https://github.com/ozymandi/Ego_mcp/releases/latest/download/gemma-figma-mcp.tgz` installs the same files
+- [x] 1.5 Publish the first release only on the designer's word; verify `npm install -g --prefix <temp> https://github.com/ozymandi/Ego_mcp/releases/latest/download/gemma-figma-mcp.tgz` installs the same files
 
 ## 2. User state folder (~1.5 h)
 

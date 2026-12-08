@@ -4,98 +4,162 @@
     <meta charset="utf-8" />
     <title>Gemma 4 MCP Bridge</title>
     <style>
+      /* Colours come from Figma's theme (figma.showUI themeColors: true);
+         the fallbacks are the light theme for a browser preview. */
       :root {
-        color-scheme: light dark;
-        font-family:
-          ui-sans-serif,
-          -apple-system,
-          system-ui,
-          sans-serif;
+        --bg: var(--figma-color-bg, #ffffff);
+        --text: var(--figma-color-text, rgba(0, 0, 0, 0.9));
+        --text-2: var(--figma-color-text-secondary, rgba(0, 0, 0, 0.5));
+        --text-3: var(--figma-color-text-tertiary, rgba(0, 0, 0, 0.3));
+        --border: var(--figma-color-border, #e6e6e6);
+        --hover: var(--figma-color-bg-hover, #f5f5f5);
+        --ok: var(--figma-color-bg-success, #14ae5c);
+        --warn: var(--figma-color-bg-warning, #ffcd29);
+        --err: var(--figma-color-bg-danger, #f24822);
+        --focus: var(--figma-color-border-selected, #0d99ff);
       }
+      * {
+        box-sizing: border-box;
+      }
+      html,
       body {
         margin: 0;
-        padding: 16px;
-        background: var(--figma-color-bg, #fff);
-        color: var(--figma-color-text, #000);
+        background: var(--bg);
+        color: var(--text);
+        font-family: Inter, ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+        font-size: 11px;
+        line-height: 16px;
       }
-      h1 {
-        font-size: 13px;
-        font-weight: 600;
-        margin: 0 0 12px;
+      main {
+        padding: 12px 16px 16px;
       }
-      .row {
+      .status {
         display: flex;
         align-items: center;
         gap: 8px;
-        margin-bottom: 8px;
+        font-weight: 600;
       }
       .dot {
-        width: 10px;
-        height: 10px;
+        width: 8px;
+        height: 8px;
         border-radius: 50%;
-        background: #c00;
         flex-shrink: 0;
+        background: var(--err);
       }
       .dot.ok {
-        background: #18a558;
+        background: var(--ok);
       }
       .dot.warn {
-        background: #d6a700;
+        background: var(--warn);
       }
-      label {
-        font-size: 11px;
-        opacity: 0.75;
-        display: block;
-        margin-bottom: 4px;
+      .details {
+        display: grid;
+        grid-template-columns: 56px minmax(0, 1fr);
+        row-gap: 4px;
+        margin: 12px 0 0;
       }
-      input,
+      .details dt {
+        color: var(--text-2);
+      }
+      .details dd {
+        margin: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .hint {
+        margin: 8px 0 0;
+        color: var(--text-2);
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 16px;
+      }
       button {
         font: inherit;
-      }
-      input {
-        width: 100%;
-        box-sizing: border-box;
-        padding: 6px 8px;
-        border: 1px solid var(--figma-color-border, #ccc);
-        background: var(--figma-color-bg-secondary, transparent);
-        color: inherit;
-        border-radius: 4px;
-      }
-      button {
-        margin-top: 8px;
-        padding: 6px 12px;
-        border: none;
-        background: var(--figma-color-bg-brand, #0d99ff);
-        color: var(--figma-color-text-onbrand, #fff);
-        border-radius: 4px;
+        color: var(--text);
         cursor: pointer;
       }
-      button:disabled {
-        opacity: 0.6;
-        cursor: default;
+      .secondary {
+        height: 24px;
+        padding: 0 8px;
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        background: transparent;
       }
-      pre {
-        font-size: 11px;
-        max-height: 120px;
-        overflow: auto;
-        background: var(--figma-color-bg-secondary, #f4f4f4);
-        padding: 8px;
-        border-radius: 4px;
+      .secondary:hover {
+        background: var(--hover);
+      }
+      .toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        height: 24px;
+        padding: 0 4px 0 6px;
+        border: none;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--text-2);
+      }
+      .toggle:hover {
+        background: var(--hover);
+        color: var(--text);
+      }
+      .toggle svg {
+        transition: transform 120ms ease-out;
+      }
+      .toggle[aria-expanded="true"] svg {
+        transform: rotate(180deg);
+      }
+      button:focus-visible {
+        outline: 1px solid var(--focus);
+        outline-offset: 0;
+      }
+      .log {
         margin: 8px 0 0;
+        padding: 8px 0 0;
+        border-top: 1px solid var(--border);
+        max-height: 96px;
+        overflow: auto;
+        font-family: ui-monospace, "SF Mono", Consolas, monospace;
+        font-size: 11px;
+        line-height: 16px;
+        color: var(--text-2);
         white-space: pre-wrap;
+      }
+      [hidden] {
+        display: none !important;
       }
     </style>
   </head>
   <body>
-    <h1>Gemma 4 MCP Bridge</h1>
-    <div class="row">
-      <div id="status-dot" class="dot"></div>
-      <span id="status-text">disconnected</span>
-    </div>
-    <label for="url">WebSocket URL</label>
-    <input id="url" value="ws://localhost:7575" />
-    <button id="reconnect">Reconnect</button>
-    <pre id="log"></pre>
+    <main>
+      <div class="status">
+        <span id="status-dot" class="dot"></span>
+        <span id="status-text">Not connected</span>
+      </div>
+      <dl id="details" class="details" hidden>
+        <dt>File</dt>
+        <dd id="file">–</dd>
+        <dt>Bridge</dt>
+        <dd id="bridge">–</dd>
+        <dt>Build</dt>
+        <dd id="build">–</dd>
+      </dl>
+      <p id="hint" class="hint">Waiting for the bridge on localhost:7575. It starts with your MCP client, or run gemma-figma-mcp doctor.</p>
+      <div class="actions">
+        <button id="reconnect" class="secondary" type="button">Reconnect</button>
+        <button id="toggle-log" class="toggle" type="button" aria-expanded="false" aria-controls="log">
+          Activity
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M5 6.5 8 9.5l3-3" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
+      <pre id="log" class="log" hidden></pre>
+    </main>
     <script>/*INLINE_UI_JS*/</script>
   </body>
 </html>

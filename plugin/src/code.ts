@@ -19,9 +19,10 @@ interface WireResponse {
 }
 
 interface UiToSandbox {
-  kind: "request" | "bridge-status";
+  kind: "request" | "bridge-status" | "resize" | "ready";
   request?: WireRequest;
   connected?: boolean;
+  height?: number;
 }
 
 interface ExecPayload {
@@ -40,10 +41,22 @@ interface ExecPayload {
 
 import { BUILD } from "./build-info";
 
-figma.showUI(__html__, { width: 320, height: 240, title: "Gemma 4 MCP" });
+const UI_WIDTH = 280;
+figma.showUI(__html__, { width: UI_WIDTH, height: 140, title: "Gemma 4 MCP", themeColors: true });
+const postInfo = () =>
+  figma.ui.postMessage({ kind: "info", file: figma.root.name, editorType: figma.editorType, build: BUILD });
 
 figma.ui.onmessage = async (msg: UiToSandbox) => {
   if (msg.kind === "bridge-status") {
+    return;
+  }
+  if (msg.kind === "ready") {
+    postInfo();
+    return;
+  }
+  if (msg.kind === "resize") {
+    const h = Math.max(80, Math.min(600, Math.round(msg.height ?? 0)));
+    figma.ui.resize(UI_WIDTH, h);
     return;
   }
   if (msg.kind !== "request" || !msg.request) return;

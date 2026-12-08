@@ -10,31 +10,56 @@ interface ParentEnvelope {
 const $ = (id: string) => document.getElementById(id)!;
 const statusDot = $("status-dot");
 const statusText = $("status-text");
-const urlInput = $("url") as HTMLInputElement;
+const detailsEl = $("details");
+const fileEl = $("file");
+const bridgeEl = $("bridge");
+const buildEl = $("build");
+const hintEl = $("hint");
 const reconnectBtn = $("reconnect") as HTMLButtonElement;
+const toggleBtn = $("toggle-log") as HTMLButtonElement;
 const logEl = $("log");
+
+// The manifest only lets the plugin reach this address.
+const BRIDGE_URL = "ws://localhost:7575";
+const bridgeLabel = BRIDGE_URL.replace(/^wss?:\/\//, "");
+bridgeEl.textContent = bridgeLabel;
 
 let ws: WebSocket | null = null;
 let reconnectTimer: number | null = null;
 let manualClose = false;
 
 function log(line: string) {
-  const ts = new Date().toLocaleTimeString();
-  logEl.textContent = `[${ts}] ${line}\n${logEl.textContent ?? ""}`.slice(0, 4000);
+  const ts = new Date().toLocaleTimeString([], { hour12: false });
+  logEl.textContent = `${ts} ${line}\n${logEl.textContent ?? ""}`.slice(0, 4000);
 }
 
-function setStatus(state: "ok" | "warn" | "err", text: string) {
+// Fits the plugin window to the content after every visible change.
+function fitWindow() {
+  requestAnimationFrame(() => {
+    toSandbox({ kind: "resize", height: Math.ceil(document.body.scrollHeight) });
+  });
+}
+
+function setStatus(state: "ok" | "warn" | "err", text: string, hint?: string) {
   statusDot.classList.remove("ok", "warn");
   if (state === "ok") statusDot.classList.add("ok");
   if (state === "warn") statusDot.classList.add("warn");
   statusText.textContent = text;
+  detailsEl.hidden = state !== "ok";
+  hintEl.hidden = state === "ok";
+  if (hint) hintEl.textContent = hint;
+  fitWindow();
 }
+
+const WAITING_HINT = `Waiting for the bridge on ${bridgeLabel}. It starts with your MCP client, or run gemma-figma-mcp doctor.`;
 
 function toSandbox(msg: unknown) {
   parent.postMessage({ pluginMessage: msg } as ParentEnvelope, "*");
 }
 
-function connect(url: string) {
+// `retry`: an automatic retry every 2 s; it keeps "Not connected" on screen
+// instead of flashing "Connecting…".
+function connect(url: string, retry = false) {
   manualClose = false;
   if (ws) {
     try {
@@ -43,7 +68,7 @@ function connect(url: string) {
       // ignore
     }
   }
-  setStatus("warn", `connecting to ${url}…`);
+  if (!retry) setStatus("warn", "Connecting…", `Connecting to ${bridgeLabel}.`);
   try {
     ws = new WebSocket(url);
   } catch (err) {
@@ -53,7 +78,7 @@ function connect(url: string) {
   }
 
   ws.addEventListener("open", () => {
-    setStatus("ok", `connected to ${url}`);
+    setStatus("ok", "Connected");
     log("connected");
     // Declare role to the bridge daemon. Without this, the daemon will not
     // route messages to/from this socket.
@@ -66,7 +91,7 @@ function connect(url: string) {
   });
 
   ws.addEventListener("close", (ev) => {
-    setStatus("err", `disconnected (${ev.code})`);
+    setStatus("err", "Not connected", WAITING_HINT);
     log(`closed: ${ev.code} ${ev.reason || ""}`);
     toSandbox({ kind: "bridge-status", connected: false });
     if (!manualClose) scheduleReconnect(url);
@@ -93,7 +118,7 @@ function scheduleReconnect(url: string) {
   if (reconnectTimer !== null) return;
   reconnectTimer = window.setTimeout(() => {
     reconnectTimer = null;
-    connect(url);
+    connect(url, true);
   }, 2000);
 }
 
@@ -101,10 +126,30 @@ function scheduleReconnect(url: string) {
 window.addEventListener("message", (event) => {
   const data = (event.data as ParentEnvelope | undefined)?.pluginMessage;
   if (!data || typeof data !== "object") return;
-  const msg = data as { kind?: string; response?: unknown };
+  const msg = data as {
+    kind?: string;
+    response?: unknown;
+    file?: string;
+    editorType?: string;
+    build?: string;
+  };
   if (msg.kind === "response" && ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(msg.response));
+  } else if (msg.kind === "info") {
+    const editor = msg.editorType === "figjam" ? "FigJam" : msg.editorType === "dev" ? "Dev Mode" : "design";
+    fileEl.textContent = `${msg.file ?? "Untitled"} · ${editor}`;
+    fileEl.title = fileEl.textContent;
+    buildEl.textContent = (msg.build ?? "unknown").replace(/\s+\S+$/, "");
+    buildEl.title = msg.build ?? "";
+    fitWindow();
   }
+});
+
+toggleBtn.addEventListener("click", () => {
+  const open = toggleBtn.getAttribute("aria-expanded") !== "true";
+  toggleBtn.setAttribute("aria-expanded", String(open));
+  logEl.hidden = !open;
+  fitWindow();
 });
 
 reconnectBtn.addEventListener("click", () => {
@@ -113,8 +158,11 @@ reconnectBtn.addEventListener("click", () => {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
-  connect(urlInput.value.trim() || "ws://localhost:7575");
+  log("reconnect");
+  connect(BRIDGE_URL);
 });
 
-// Auto-connect on load.
-connect(urlInput.value.trim() || "ws://localhost:7575");
+// Auto-connect on load; ask the sandbox for file name and build.
+toSandbox({ kind: "ready" });
+setStatus("err", "Not connected", WAITING_HINT);
+connect(BRIDGE_URL);

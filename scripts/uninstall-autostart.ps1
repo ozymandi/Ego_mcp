@@ -20,4 +20,4 @@ if ($task.State -eq "Running") {
 
 Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
 Write-Host "Removed task '$TaskName'."
-Write-Host "daemon.log left in place (delete it manually if you don't need it)."
+Write-Host "daemon.log left in place in the state folder (delete it manually if you don't need it)."

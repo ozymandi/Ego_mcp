@@ -49,31 +49,33 @@ Smoke test with no tools: `hermes --tui`, type `hi`, get an answer, `/exit`.
 ## 3. This server
 
 ```powershell
-git clone <repo> "E:\Projects\gemma 4 figma mcp"
-cd "E:\Projects\gemma 4 figma mcp"
-npm install; cd plugin; npm install; cd ..
-npm run build
-copy .env.example .env         # paste FIGMA_TOKEN (REST tools only; canvas works without it)
+npm install -g https://github.com/ozymandi/Ego_mcp/releases/latest/download/gemma-figma-mcp.tgz
+gemma-figma-mcp setup --only hermes --profile design
+gemma-figma-mcp doctor
 ```
+
+Put `FIGMA_TOKEN` in `.env` in the state folder `setup` prints
+(`%APPDATA%\ego-figma-mcp`; REST tools only, canvas works without it).
+`setup` also prints `<package>`, the installed folder used below.
 
 ## 4. Figma: the plugin
 
 1. Figma desktop → Plugins → Development → Import plugin from manifest… →
-   `plugin\manifest.json`.
+   the `manifest.json` path `setup` printed (`<package>\plugin\manifest.json`).
 2. Plugins → Development → Gemma 4 MCP Bridge. The window shows a red dot
    until a daemon exists; that is fine, the daemon starts with Hermes.
-3. After any `npm run build` that touched `plugin\`, re-run the plugin.
+3. After an update of the package, re-run the plugin.
 
 ## 5. Hermes config: server + skill
 
-Edit `config.yaml` in Hermes's home (or `hermes config set` for single
-keys). Add:
+`setup` (step 3) has already written this into `config.yaml` in Hermes's
+home; this is what it looks like with `--profile design`:
 
 ```yaml
 mcp_servers:
   gemma_figma:                 # any name works; tools become mcp__<name>__<tool>
     command: node
-    args: ["E:/Projects/gemma 4 figma mcp/dist/server.js"]
+    args: ["<package>/dist/server.js"]
     timeout: 120
     tools:
       include: [bridge_status, get_current_page, get_selection, find_nodes, get_screenshot,
@@ -93,11 +95,12 @@ mcp_servers:
 
 skills:
   external_dirs:
-    - "E:/Projects/gemma 4 figma mcp/skills"
+    - "<package>/skills"
 ```
 
-That `include` is the `design` profile (`scripts/eval/profiles.json`); for
-pure canvas work use the shorter `core` list from the README. Leave
+That `include` is the `design` profile as it was at the time of this run
+(`src/profiles.ts` holds the current lists; `setup` writes them); for pure
+canvas work use `--profile core`. Leave
 `lazy` off for the first run so Hermes caches the tool schemas; you may set
 `lazy: true` afterwards.
 

@@ -91,7 +91,7 @@ Active page (id, name, child count) and current selection.
   (no parameters)
 
 ### `get_screenshot`
-Render nodes via the plugin: saves to ./screenshots and returns the image inline. Omit node_ids for the selection. If pixels are unchanged since the last call, says so and sends no image.
+Render nodes via the plugin: saves to the screenshots folder in the user state folder and returns the image inline. Omit node_ids for the selection. If pixels are unchanged since the last call, says so and sends no image.
   - `node_ids?: string[]`
   - `format?: 'PNG' | 'JPG' | 'SVG' = "PNG"`
   - `scale?: number = 1`

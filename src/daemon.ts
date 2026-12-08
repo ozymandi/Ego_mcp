@@ -19,13 +19,14 @@
 // The daemon keeps a map of request id -> originating mcp socket so plugin
 // responses are routed back to the correct caller.
 
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import dotenv from "dotenv";
+import { rmSync, writeFileSync } from "node:fs";
+import { ensureStateDir, loadEnv, statePaths } from "./paths.js";
 import { WebSocketServer, WebSocket } from "ws";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.resolve(here, "../.env") });
+loadEnv();
+// Run from the state folder, never the package folder: on Windows an open
+// working directory inside the package blocks reinstalling it.
+process.chdir(ensureStateDir());
 
 const port = Number(process.env.FIGMA_BRIDGE_PORT ?? 7575);
 
@@ -282,6 +283,16 @@ wss.on("listening", () => {
         ? addr
         : `${addr.address}:${addr.port}`;
   console.error(`[daemon] listening on ws://${shown}`);
+  // Lets 'gemma-figma-mcp stop' find this process, however it was started.
+  writeFileSync(statePaths.daemonPid, JSON.stringify({ pid: process.pid, port }));
+});
+
+process.on("exit", () => {
+  try {
+    rmSync(statePaths.daemonPid, { force: true });
+  } catch {
+    // ignore
+  }
 });
 
 wss.on("error", (err) => {

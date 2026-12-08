@@ -1,23 +1,34 @@
 # Pipelines
 
 One MCP server, several ways to drive it. Pick the page that matches your
-client. All of them need the same two things on the machine with Figma
-desktop:
+client. All of them start the same way on the machine with Figma desktop:
 
-1. the Figma plugin (Plugins → Development → Gemma 4 MCP Bridge, green dot),
-2. `.env` with `FIGMA_TOKEN` (REST tools only; canvas tools work without it).
+```powershell
+npm install -g https://github.com/ozymandi/Ego_mcp/releases/latest/download/gemma-figma-mcp.tgz
+gemma-figma-mcp setup      # registers the server and the skill in every client it finds
+gemma-figma-mcp doctor     # checks it all
+```
+
+Then two things, once per machine:
+
+1. the Figma plugin, imported from the `manifest.json` path `setup` prints
+   (Plugins → Development → Gemma 4 MCP Bridge, green dot),
+2. `FIGMA_TOKEN` in `.env` in the state folder (`%APPDATA%\ego-figma-mcp` on
+   Windows; REST tools only, canvas tools work without it).
 
 The bridge daemon that connects plugin and server starts automatically
 with the first MCP server any client launches, and stays up afterwards
-(`daemon.log` in the project root). `start-bridge.bat` and the autostart
-task are optional extras.
+(`daemon.log` in the state folder). `gemma-figma-mcp stop` stops it before an
+update. In the examples on these pages `<package>` is the folder `setup`
+prints as "this copy" (the global npm package, or your clone).
 
 | Pipeline | Models | Tool list in context | Skill | Page |
 |----------|--------|----------------------|-------|------|
 | [Hermes Agent + LM Studio](hermes-local.md) | local: Qwen3.8 27B, Gemma 4 31B | index in context, schemas on demand, one call per turn | `skills.external_dirs` | local models: build from a reference, edit, atomize; not creation from a brief |
 | [Claude Code](claude-code.md) | Claude | deferred, loaded on demand | `.claude/skills/` | hosted models; creation from a brief |
-| [Codex](codex.md) | OpenAI | all tools | `AGENTS.md` pointer | |
-| [LM Studio chat](lmstudio-chat.md) | local | all 88 tools (~12k tokens) | none | quick manual checks |
+| [Codex](codex.md) | OpenAI | `design` profile (server-side) | `~/.codex/skills/` | |
+| [Google Antigravity](antigravity.md) | Gemini | `design` profile (server-side) | `~/.gemini/config/skills/` | |
+| [LM Studio chat](lmstudio-chat.md) | local | `core` profile (server-side, ~4k tokens) | system prompt | quick manual checks |
 | [Your own agent loop](custom-agent.md) | any OpenAI-compatible | whatever you pass | you decide | automation, evals |
 
 End-to-end scenarios (brief → variants → critique, edit with a proposal, atomize for hand-off, build from a reference): [../workflows/](../workflows/README.md). Which of them a local model can carry: [hermes-local.md §3](hermes-local.md#3-what-to-give-a-local-model).
@@ -26,14 +37,18 @@ Cross-cutting: [Design review](design-review.md) — the prototype → `critique
 
 ## Profiles
 
-The server always registers all 88 tools. Clients that can filter choose a
-profile; `scripts/eval/profiles.json` is the source of truth.
+The lists live in `src/profiles.ts` (`scripts/eval/profiles.json` is generated
+from it). Hermes filters on its side (`tools.include`, written by `setup`);
+for every other client the server filters itself when `FIGMA_MCP_PROFILE` is
+`core` or `design` in its environment, which `setup` also writes.
 
 | Profile | Tools | Prompt cost per turn (Qwen / Gemma) | Use for |
 |---------|-------|-------------------------------------|---------|
-| `core` | 27 | ~4k / ~3k tokens | drawing and editing on the open page, icons, instances |
-| `design` | 62 | ~8k / ~6k | + reading files, components, variables, design-system search, images, diagrams |
-| `full` | 88 | ~12k / ~10k | + Code Connect, filesystem, team libraries, FigJam |
+| `core` | 30 | ~4k / ~3k tokens | drawing and editing on the open page, icons, instances, picking one of several open files |
+| `design` | 74 | ~8k / ~6k | + reading files, components, variables, text styles, design-system search, images, diagrams, page moves |
+| `full` | 100 | ~12k / ~10k | + Code Connect, filesystem management, team libraries, comments |
+
+Prompt costs were measured with the earlier lists (27 / 62 / 88 tools).
 
 Measured accuracy per profile and model: [../eval-2026-10-11.md](../eval-2026-10-11.md).
 

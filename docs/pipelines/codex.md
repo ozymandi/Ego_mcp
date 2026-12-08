@@ -1,35 +1,40 @@
 # Codex
 
 OpenAI's Codex CLI / IDE agent. Codex sends the whole tool list with each
-request, so prefer a project where only this server is enabled, or accept
-the ~10k-token cost of 88 tools.
+request, so the server gets the `design` profile (74 tools) instead of all
+100.
 
 ## Setup
 
-`~/.codex/config.toml`:
-
-```toml
-[mcp_servers.figma]
-command = "node"
-args = ["E:/Projects/gemma 4 figma mcp/dist/server.js"]
-# env = { FIGMA_TOKEN = "..." }   # optional; the server reads its own .env
+```powershell
+gemma-figma-mcp setup --only codex       # --profile core|full to change the default
 ```
 
-Codex reads `AGENTS.md` from the project root. Point it at the skill so the
-`use_figma` rules are part of every session:
+It writes this to `~/.codex/config.toml` (only these lines; comments, other
+servers and your own keys such as `startup_timeout_sec` or
+`[mcp_servers.figma-desktop.tools.*]` stay as they are):
+
+```toml
+[mcp_servers.figma-desktop]
+command = "<node>"
+args = [ "<package>/dist/server.js" ]
+
+[mcp_servers.figma-desktop.env]
+FIGMA_MCP_PROFILE = "design"
+```
+
+and links the skill folder to `~/.codex/skills/figma-mcp`, where Codex
+discovers `SKILL.md` folders. On a Codex version without skills, point the
+project's `AGENTS.md` at `<package>/skills/figma-mcp/SKILL.md` instead:
 
 ```markdown
 # AGENTS.md
 ## Figma
-This project uses the `figma` MCP server (gemma-figma-mcp). Before any Figma
-work read `E:/Projects/gemma 4 figma mcp/skills/figma-mcp/SKILL.md` and
-follow its rules: act directly (no connectivity check first), prefer
-structured tools over `use_figma`, one screenshot per batch, keep node ids.
+This project uses the `figma-desktop` MCP server (gemma-figma-mcp). Before any
+Figma work read `<package>/skills/figma-mcp/SKILL.md` and follow its rules:
+act directly (no connectivity check first), prefer structured tools over
+`use_figma`, one screenshot per batch, keep node ids.
 ```
-
-Newer Codex versions also discover `SKILL.md` folders; if yours does, copy
-`skills/figma-mcp` into its skills directory instead of the `AGENTS.md`
-pointer. Check `codex --help` for the current location.
 
 ## Example
 
@@ -48,8 +53,7 @@ pointer. Check `codex --help` for the current location.
 
 ## Notes
 
-- Tool names are `figma.<tool>` or `figma__<tool>` depending on the Codex
-  version; the model sees the descriptions either way.
-- For long sessions use the `core`/`design` tool lists as a mental guide:
-  the model does not need Code Connect or filesystem tools for canvas work,
-  and you can disable the server for non-Figma tasks to save context.
+- Tool names are `figma-desktop.<tool>` or `figma-desktop__<tool>` depending
+  on the Codex version; the model sees the descriptions either way. (Older
+  setups used the name `figma`; the examples below keep the short form.)
+- Disable the server for non-Figma tasks to save context.

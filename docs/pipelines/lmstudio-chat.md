@@ -1,33 +1,37 @@
 # LM Studio chat
 
 LM Studio's own chat window as the MCP host. Good for a quick manual check
-of a model or a tool; not the main pipeline, because LM Studio has no skills,
-no tool filtering and no deferred loading: all 88 tools (~12k tokens for
-Qwen, ~10k for Gemma) sit in every request.
+of a model or a tool; not the main pipeline, because LM Studio has no skills
+and no deferred loading. It has no tool filter of its own either, so the
+server filters itself: `setup` gives it the `core` profile (30 tools, ~4k
+tokens) instead of all 100 (~12k).
 
 ## Setup
 
-Program → Integrations → Edit `mcp.json`:
+```powershell
+gemma-figma-mcp setup --only lmstudio    # --profile design|full to change the default
+```
+
+It adds this entry to `~/.lmstudio/mcp.json` (other servers stay as they are;
+Program → Integrations → Edit `mcp.json` shows it):
 
 ```json
-{
-  "mcpServers": {
-    "figma": {
-      "command": "node",
-      "args": ["E:/Projects/gemma 4 figma mcp/dist/server.js"],
-      "env": {}
-    }
-  }
+"figma-desktop": {
+  "command": "<node>",
+  "args": ["<package>/dist/server.js"],
+  "env": { "FIGMA_MCP_PROFILE": "core" }
 }
 ```
 
 Then in Server/Chat settings enable "Allow calling servers from mcp.json",
-toggle the `figma` server on in the Plugins list, and load a model with
+toggle the `figma-desktop` server on in the Plugins list, and load a model with
 tool calling and a context of 32k or more (the default 8192 is too small
-for the tool list alone). The server reads `FIGMA_TOKEN` from its own `.env`.
+for the tool list alone). The server reads `FIGMA_TOKEN` from the state
+folder's `.env`.
 
 Because there is no skill, put the essentials into the model's system prompt
-(LM Studio: the "System Prompt" field of the chat):
+(LM Studio: the "System Prompt" field of the chat). `setup` writes this text
+to `lmstudio-system-prompt.md` in the state folder:
 
 ```
 You control Figma through the figma MCP tools. Act directly on requests; do

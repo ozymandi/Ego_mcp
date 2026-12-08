@@ -8,23 +8,29 @@ priority order: **Hermes Agent** with Qwen3.8 27B / Gemma 4 31B via LM Studio,
 
 ## Quick start
 
+Needs Node 20+ and Figma desktop.
+
 ```powershell
-npm install && cd plugin && npm install && cd ..
-npm run build                     # server (dist/) + Figma plugin (plugin/dist/)
-copy .env.example .env            # paste a Figma personal access token (REST tools only)
+npm install -g https://github.com/ozymandi/Ego_mcp/releases/latest/download/gemma-figma-mcp.tgz
+gemma-figma-mcp setup --dry-run     # shows what it would change in each client
+gemma-figma-mcp setup               # registers the bridge and the skill, with backups
+gemma-figma-mcp doctor              # checks everything end to end
 ```
 
-1. Figma desktop → Plugins → Development → Import plugin from manifest… → `plugin/manifest.json`.
-2. Run the plugin (Plugins → Development → Gemma 4 MCP Bridge). Green dot = connected.
-3. Register `node <repo>/dist/server.js` in your client and install the skill
-   from `skills/figma-mcp/` — per-client steps in [docs/pipelines/](docs/pipelines/README.md).
+1. Put your Figma token in the state folder `setup` prints
+   (`%APPDATA%\ego-figma-mcp\.env` on Windows): `FIGMA_TOKEN=figd_...`.
+2. Figma desktop → Plugins → Development → Import plugin from manifest… → the
+   `manifest.json` path `setup` prints (once per machine). Run the plugin
+   (Plugins → Development → Gemma 4 MCP Bridge): green dot = connected.
+3. Use any registered client: Hermes Agent, Claude Code, Codex, LM Studio,
+   Google Antigravity. Per-client notes: [docs/pipelines/](docs/pipelines/README.md).
 4. What to ask for, step by step: [docs/workflows/](docs/workflows/README.md); how to phrase it for a local model: [docs/prompt-templates.md](docs/prompt-templates.md)
    (create from scratch with variants and critique, edit a region with a
    proposal first, atomize a finished design for hand-off).
 
 The bridge daemon between plugin and server starts itself with the first MCP
 server; nothing else to run. 100 tools; local models should use a profile
-(`core` 27 tools, `design` 62) — see [Profiles](docs/pipelines/README.md#profiles).
+(`core` 30 tools, `design` 74) — see [Profiles](docs/pipelines/README.md#profiles).
 Measured accuracy per model: [docs/eval-2026-10-11.md](docs/eval-2026-10-11.md).
 
 - Phase 1 — REST read tools + posting comments. ✅
@@ -37,6 +43,7 @@ Measured accuracy per model: [docs/eval-2026-10-11.md](docs/eval-2026-10-11.md).
 - Phase 8 — Design spec, pages, components/instances, variables, icons (plugin). ✅
 - Phase 9 — `critique_design`: deterministic design review (43 rules). ✅
 - Phase 10 — Claude Code route: several open files at once, local fonts and text styles, `move_to_page`, FigJam → design via SVG. ✅
+- Phase 11 — Install from a GitHub release on any machine, per-user state folder, `setup` / `doctor` / `stop` for Hermes, Claude Code, Codex, LM Studio and Antigravity, server-side tool profiles. ✅
 - Agent skill (`skills/figma-mcp/`) for Hermes Agent / Claude Code / Codex. ✅
 - Token diet for local models (outline reads, response cap, compact schemas), `use_figma` helpers + error hints. ✅
 - Eval harness: first-call accuracy and multi-step live tasks (`npm run eval`, `npm run eval:live`). ✅
@@ -64,7 +71,7 @@ Measured accuracy per model: [docs/eval-2026-10-11.md](docs/eval-2026-10-11.md).
 | `use_figma` | Execute a JS snippet inside the plugin; `figma`, `selection`, `currentPage` plus helpers `query`, `set`, `createAutoLayout`, `loadFontsFor`, `hex`, `solid` in scope (a snippet may redeclare those names). Returns `created_ids`/`changed_ids`; `screenshot: true` adds a PNG; errors carry a hint and `safe_to_retry`; on error the nodes the snippet created are removed (`rollback_on_error`, default on) |
 | `get_selection` | Summary of selected nodes |
 | `get_current_page` | Current page + selection |
-| `get_screenshot` | Saves PNG/JPG/SVG to `./screenshots/` and embeds the image; longest side capped by `max_px` (1024); unchanged pixels return a note instead of a second image |
+| `get_screenshot` | Saves PNG/JPG/SVG to `screenshots/` in the state folder and embeds the image; longest side capped by `max_px` (1024); unchanged pixels return a note instead of a second image |
 
 ### Variables & libraries (phase 2)
 | Tool | Purpose |
@@ -175,182 +182,134 @@ REST tools accept either a raw `file_key` or a full Figma URL.
 
 ### 1. Install
 
+From the latest GitHub release (no build on your machine):
+
 ```powershell
-npm install
-cd plugin
-npm install
-cd ..
-npm run build
+npm install -g https://github.com/ozymandi/Ego_mcp/releases/latest/download/gemma-figma-mcp.tgz
 ```
 
-`npm run build` builds both the MCP server (`dist/`) and the Figma plugin bundles (`plugin/dist/`).
+The same command updates an existing install. Stop the bridge daemon first,
+so Windows does not hold its files: `gemma-figma-mcp stop`.
 
-### 2. Configure token
+For development, work from a clone instead; `npm install` builds the server
+(`dist/`) and the Figma plugin (`plugin/dist/`):
+
+```powershell
+git clone https://github.com/ozymandi/Ego_mcp.git
+cd Ego_mcp
+npm install
+npm run setup
+```
+
+`setup` registers the copy it runs from: the global install when started as
+`gemma-figma-mcp setup`, the clone when started with `npm run setup`.
+
+### 2. Token and state folder
+
+Token, workspaces, screenshots and the daemon log live in a per-user state
+folder, not in the package, so they survive reinstalls:
+
+| OS | State folder |
+|----|--------------|
+| Windows | `%APPDATA%\ego-figma-mcp` |
+| macOS | `~/Library/Application Support/ego-figma-mcp` |
+| Linux | `$XDG_CONFIG_HOME/ego-figma-mcp` (`~/.config/ego-figma-mcp`) |
+
+`FIGMA_MCP_HOME` overrides it. An older clone's `.env` and `.workspaces.json`
+are copied there on the first run (the originals stay).
 
 1. Open https://www.figma.com/settings → **Security** → **Personal access tokens** → **Generate new token**.
-2. Scopes needed for phase 1:
-   - `current_user:read`
-   - `file_content:read`
-   - `file_comments:write`
-   - `library_assets:read`
-   - `library_content:read`
-3. Copy `.env.example` to `.env` and paste the token:
-
-```powershell
-copy .env.example .env
-```
-
-Then edit `.env`:
+2. Scopes: `current_user:read`, `file_content:read`, `file_comments:write`,
+   `library_assets:read`, `library_content:read`.
+3. Put it in `.env` in the state folder (see `.env.example` for the options):
 
 ```env
 FIGMA_TOKEN=figd_xxxxxxxxxxxxxxxxxxxxxxxx
 FIGMA_DEFAULT_FILE_KEY=          # optional
-FIGMA_BRIDGE_PORT=7575           # optional, WebSocket port for the plugin bridge
 ```
 
-> `.env` is in `.gitignore`.
+A `FIGMA_TOKEN` in the environment wins over the file. The token is only
+needed for the REST tools; `setup` never writes it into a client config.
 
-### 3. The bridge daemon (starts by itself)
+### 3. Register the clients: `gemma-figma-mcp setup`
 
-The Figma plugin and the MCP server both connect to a small bridge daemon
-that owns WebSocket port 7575 and routes messages between them. **You do not
-need to start it**: the first MCP server any client launches checks the port
-and, if nothing is listening, starts `dist/daemon.js` as a detached process
-that keeps running after the client stops. Output goes to `daemon.log` in the
-project root. The plugin retries the connection every two seconds, so the
-order does not matter: open Figma and run the plugin whenever you like.
+`setup` finds the clients installed for your user, prints every change, asks,
+backs up each file it changes (`<file>.bak-<timestamp>`) and edits only its
+own entries:
 
-So the day-to-day flow is: Figma desktop → Plugins → Development → Gemma 4
-MCP Bridge → use any client. `bridge_status` reports the daemon, the plugin
-and its build; if the daemon ever dies, calling `bridge_status` restarts it.
-
-Options, all optional:
-
-| Want | Do |
-|------|----|
-| Turn autostart off | `FIGMA_BRIDGE_AUTOSTART=0` in `.env` |
-| A visible daemon window | double-click `start-bridge.bat` (autostart then finds it running and does nothing) |
-| Daemon up before any client, at logon | `pwsh -File scripts\install-autostart.ps1` (Scheduled Task, per-user, restarts on crash; remove with `scripts\uninstall-autostart.ps1`) |
-| Another port | `FIGMA_BRIDGE_PORT=7576` in `.env` and the same port in the plugin window |
-| Daemon on another machine | `FIGMA_BRIDGE_URL=ws://host:7575` (autostart only acts for localhost) |
-
-Manual start for debugging: `npm run bridge` prints `[daemon] listening on ws://:::7575`.
-
-### 4. Agent skill (recommended for every client)
-
-Per-client walkthroughs with config, profile advice, example sessions and
-troubleshooting live in [docs/pipelines/](docs/pipelines/README.md): Hermes
-Agent + LM Studio, Claude Code, Codex, LM Studio chat, your own agent loop.
-
-`skills/figma-mcp/SKILL.md` teaches the model how to use this server: when to
-call which tool, the `use_figma` rules, error recovery, and worked snippets.
-It follows the common `SKILL.md` format (YAML frontmatter with `name` +
-`description`), so the same folder works in Hermes Agent, Claude Code and
-Codex. The full tool reference in `references/tools.md` is generated from the
-code — regenerate it after adding or changing tools:
+| Client | What setup writes | Default profile |
+|--------|-------------------|-----------------|
+| Hermes Agent | `mcp_servers.gemma_figma`, `tools.include`, `skills.external_dirs` in `config.yaml` (`%LOCALAPPDATA%\hermes` or `~/.hermes`) | `core` |
+| Claude Code | `claude mcp add figma-desktop --scope user`; skill link `~/.claude/skills/figma-mcp` | `full` |
+| Codex | `[mcp_servers.figma-desktop]` in `~/.codex/config.toml`; skill link `~/.codex/skills/figma-mcp` | `design` |
+| LM Studio | `figma-desktop` in `~/.lmstudio/mcp.json`; a system prompt to paste, in the state folder | `core` |
+| Google Antigravity | `figma-desktop` in `~/.gemini/config/mcp_config.json`; skill link `~/.gemini/config/skills/figma-mcp` | `design` |
+| Your own agent | nothing; `--only custom` prints a launch snippet | — |
 
 ```powershell
-npm run build:server
-npm run docs:tools
+gemma-figma-mcp setup --dry-run                 # plan only
+gemma-figma-mcp setup --only hermes,claude      # some clients
+gemma-figma-mcp setup --profile design          # one profile for every client
+gemma-figma-mcp setup --yes                     # no questions (replacing a real folder with a link still asks)
 ```
 
-#### Hermes Agent
+Server names stay `figma-desktop` and `gemma_figma`, so tool names
+(`mcp__figma-desktop__…`, `mcp__gemma_figma__…`) and existing prompts keep
+working. Configs call `node <absolute path>/dist/server.js`, not the npm
+command shim, which clients that spawn without a shell cannot run. Skill links
+are directory junctions on Windows (no admin rights needed), so an update of
+the package reaches every client. Running `setup` again with nothing changed
+writes nothing. To undo, restore the `.bak-` files.
 
-Add the server and the skill folder to Hermes's `config.yaml` (`~/.hermes/`
-for the CLI install, `%LOCALAPPDATA%\hermes\` for Hermes Desktop on Windows).
-The server name is yours to pick; tools become `mcp__<name>__<tool>`, so with
-`gemma_figma` the screenshot tool is `mcp__gemma_figma__get_screenshot`. The
-skill is not gated on the name. **`skills.external_dirs` must list the repo's
-`skills` folder**, otherwise Hermes writes its own Figma skill after the first
-session and works from that instead of `figma-mcp`; check with "Which skills
-do you have?".
-
-```yaml
-mcp_servers:
-  gemma_figma:
-    command: node
-    args: ["E:/Projects/gemma 4 figma mcp/dist/server.js"]
-    lazy: true
-    tools:
-      include: [bridge_status, get_current_page, get_selection, find_nodes, get_screenshot,
-                use_figma, create_frame, create_rectangle, create_ellipse, create_text, create_line,
-                clone_node, move_node, resize_node, set_fill, set_stroke, set_text, rename_node,
-                delete_nodes, set_selection, group_nodes, set_auto_layout,
-                get_node_spec, create_instance, insert_icon, list_pages, set_current_page]
-
-skills:
-  external_dirs:
-    - "E:/Projects/gemma 4 figma mcp/skills"
-```
+The server limits its own tool list when `FIGMA_MCP_PROFILE` is `core` or
+`design`; that is how LM Studio, Codex and Antigravity get a profile. Hermes
+filters on its side with `tools.include`. The lists live in `src/profiles.ts`.
 
 Hermes searches tool schemas on demand and allows one MCP call per turn, so
 a profile is less about context size and more about keeping the choice small
 for a local model. Local 27B-class models work best with `core` for editing
 and with `design` for tokens, components and hand-off. What they are good for
 and what they are not, from the live run: [docs/pipelines/hermes-local.md](docs/pipelines/hermes-local.md#3-what-to-give-a-local-model).
-
-| Profile | `tools.include` |
-|---------|-----------------|
-| `core` (canvas, ~27 tools) | the list above plus `get_node_spec, create_instance, insert_icon, list_pages, set_current_page` |
-| `design` (core + file reads, components, variables, icons, design system, images, diagrams; ~62 tools) | see `scripts/eval/profiles.json` — copy its `design` array |
-| `full` (100 tools) | omit the `tools:` block |
-
 Leave `supports_parallel_tool_calls` unset: canvas writes must run one at a time.
-Keep `help` out of the include list — the skill replaces it.
 
-#### Claude Code
+`skills/figma-mcp/SKILL.md` teaches the model how to use this server: when to
+call which tool, the `use_figma` rules, error recovery, and worked snippets.
+The tool reference in `references/tools.md` is generated from the code:
+`npm run build:server && npm run docs:tools` after adding or changing tools.
 
-Register the server in `.mcp.json` (project) or `~/.claude.json` (user):
+### 4. Check it: `gemma-figma-mcp doctor`
 
-```json
-{
-  "mcpServers": {
-    "figma": {
-      "command": "node",
-      "args": ["E:/Projects/gemma 4 figma mcp/dist/server.js"]
-    }
-  }
-}
-```
+`doctor` checks Node, the build, the state folder, the token (a `/v1/me` call;
+the token is never printed), the bridge port against the plugin manifest, the
+daemon and which copy it runs from, every connected Figma file and its plugin
+build, and each client's registration. Each problem comes with a one-line fix;
+the exit code is non-zero when a check fails.
 
-Copy or symlink `skills/figma-mcp` to `.claude/skills/figma-mcp` (project) or
-`~/.claude/skills/figma-mcp` (user). Claude Code defers large MCP tool lists and
-loads schemas on demand, so the `full` tool set is fine here.
+### 5. The bridge daemon (starts by itself)
 
-#### Codex
+The Figma plugin and the MCP server both connect to a small bridge daemon
+that owns WebSocket port 7575 and routes messages between them. **You do not
+need to start it**: the first MCP server any client launches checks the port
+and, if nothing is listening, starts `dist/daemon.js` as a detached process
+that keeps running after the client stops. It runs from the state folder and
+logs to `daemon.log` there. The plugin retries the connection every two
+seconds, so the order does not matter. `bridge_status` reports the daemon, the
+plugin and its build; if the daemon ever dies, calling `bridge_status`
+restarts it. `gemma-figma-mcp stop` stops it (before an update).
 
-Add to `~/.codex/config.toml`:
+Options, all optional:
 
-```toml
-[mcp_servers.figma]
-command = "node"
-args = ["E:/Projects/gemma 4 figma mcp/dist/server.js"]
-```
+| Want | Do |
+|------|----|
+| Turn autostart off | `FIGMA_BRIDGE_AUTOSTART=0` in the state `.env` |
+| A visible daemon window (clone) | double-click `start-bridge.bat` (autostart then finds it running and does nothing) |
+| Daemon up before any client, at logon | `pwsh -File <package>\scripts\install-autostart.ps1` (Scheduled Task, per-user, restarts on crash; `-WhatIf` shows the plan; remove with `uninstall-autostart.ps1`) |
+| Daemon on another machine | `FIGMA_BRIDGE_URL=ws://host:7575` (autostart only acts for localhost) |
 
-Point the project's `AGENTS.md` at `skills/figma-mcp/SKILL.md` (or copy the
-folder into Codex's skills directory if your version supports skills).
-
-### 5. Wire up LM Studio (chat)
-
-LM Studio supports MCP servers via `mcp.json` (Program → **Integrations** → **Edit mcp.json**).
-
-Add this entry (adjust the absolute path to this folder):
-
-```json
-{
-  "mcpServers": {
-    "gemma-figma": {
-      "command": "node",
-      "args": ["E:/Projects/gemma 4 figma mcp/dist/server.js"],
-      "env": {}
-    }
-  }
-}
-```
-
-The server reads `FIGMA_TOKEN` from the `.env` file next to itself, so you don't need to put the token in `mcp.json`.
-
-Reload LM Studio. Pick a model that supports tool calling (Gemma 4 instruct variants do), open chat, and you should see the `gemma-figma` tools available.
+The plugin can only reach `ws://localhost:7575` (its manifest allows nothing
+else), so keep the default port; `doctor` warns when `FIGMA_BRIDGE_PORT`
+differs. Manual start for debugging: `npm run bridge` in a clone prints
+`[daemon] listening on ws://:::7575`.
 
 ### 6. Install the Figma plugin
 
@@ -358,14 +317,14 @@ The plugin connects to the bridge daemon over WebSocket.
 
 1. Open **Figma desktop** (the plugin runtime requires desktop, not the browser).
 2. Top menu → **Plugins → Development → Import plugin from manifest…**
-3. Select `plugin/manifest.json` in this repo.
+3. Select the `manifest.json` path that `setup` prints (`<package>/plugin/manifest.json`).
 4. Run the plugin: **Plugins → Development → Gemma 4 MCP Bridge**.
-5. The plugin window shows a green dot when it's connected to the daemon at `ws://localhost:7575`.
+5. The window shows a green dot and the file, bridge and build when it is connected.
 
 Once connected, every canvas tool works (`bridge_status` shows the open file,
-page and the plugin's build stamp). After `npm run build` changes the plugin,
-re-run it in Figma to load the new bundle; the daemon and the server do not
-need a restart for that.
+page and the plugin's build stamp). After an update or `npm run build`, re-run
+the plugin in Figma to load the new bundle; `doctor` warns when the running
+plugin is older than the installed one.
 
 #### `use_figma` example
 
@@ -380,7 +339,7 @@ figma.currentPage.appendChild(rect);
 return { created: rect.id };
 ```
 
-### 7. Check it without a model
+### 7. Check it without a model (live smoke tests)
 
 With the plugin running in Figma (on a scratch file: both scripts create and
 delete test nodes):
@@ -398,7 +357,9 @@ like the built server does.
 
 | Script | Does |
 |--------|------|
-| `npm run build` | compile server to `dist/` and bundle the plugin to `plugin/dist/` (stamps the build) |
+| `npm run build` | compile server to `dist/`, bundle the plugin to `plugin/dist/` (stamps the build), check the tool profiles |
+| `npm run release` | pack `gemma-figma-mcp.tgz`, install it into a temp prefix and probe it; `-- --publish` creates the GitHub release (maintainer only) |
+| `npm run check:gemini` | check tool schemas against what Gemini-based clients accept |
 | `npm run typecheck` | TypeScript check for server and plugin |
 | `npm run bridge` | start the daemon by hand (normally automatic) |
 | `npm run docs:tools` | regenerate `skills/figma-mcp/references/tools.md` from the registered tools |
@@ -480,7 +441,7 @@ rejected as ambiguous.
 - REST reads return a compact outline by default (one line per node: type, name, id, bounds, layout, fills, text). Pass `format: "raw"` for the full JSON. Every text result is capped at `FIGMA_MCP_MAX_RESULT_CHARS` (20 000) with a `…[truncated]` marker.
 - Prefer `get_metadata` first, then `get_node` for specific subtrees, rather than `get_file` on every call.
 - `get_image` (REST) returns S3 URLs that expire ~30 days after generation. `get_screenshot` (plugin) returns inline base64.
-- The daemon allows only one connected plugin. If you open the plugin in two Figma windows, only the newest connection is kept.
+- Each open file runs its own plugin connection; with several files open, `select_file` picks one (see Architecture).
 - The Variables REST endpoints (`get_local_variables`, `get_published_variables`) need an Enterprise plan; the plugin-side variable tools (`list_variables`, `create_variable`, `bind_variable`, `get_variable_defs`, …) work on every plan.
 - `use_figma` snippets get helpers (`query`, `set`, `createAutoLayout`, `loadFontsFor`, `hex`, `solid`), automatic `created_ids`/`changed_ids`, and error hints with `safe_to_retry`; the rules are in `skills/figma-mcp/SKILL.md`.
 - Thinking models (Qwen3.8, Gemma 4) reason before emitting a tool call; give them a high output-token limit or they return "no tool call".

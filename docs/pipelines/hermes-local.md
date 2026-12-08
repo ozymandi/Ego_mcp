@@ -33,7 +33,13 @@ lms ps                                                     # CONTEXT must say 65
 
 ## 2. Hermes config
 
-`config.yaml` in Hermes's home (`~/.hermes/` for the CLI install, `%LOCALAPPDATA%\hermes\` for Hermes Desktop on Windows; secrets go to `.env` next to it):
+`gemma-figma-mcp setup --only hermes` writes the server and skill entries
+below into `config.yaml` in Hermes's home (`~/.hermes/` for the CLI install,
+`%LOCALAPPDATA%\hermes\` for Hermes Desktop on Windows; secrets go to `.env`
+next to it), keeps your comments and other servers, backs the file up first,
+and sets `tools.include` from `--profile` (default `core`). The model section
+is yours to write. The result looks like this, with `<package>` being the
+folder `setup` prints:
 
 ```yaml
 model:
@@ -43,7 +49,7 @@ model:
 mcp_servers:
   gemma_figma:                  # any name works; tools become mcp__<name>__<tool>
     command: node
-    args: ["E:/Projects/gemma 4 figma mcp/dist/server.js"]
+    args: ["<package>/dist/server.js"]
     lazy: true                  # start on first use
     timeout: 120
     tools:
@@ -51,7 +57,7 @@ mcp_servers:
 
 skills:
   external_dirs:
-    - "E:/Projects/gemma 4 figma mcp/skills"    # required, see "The skill" below
+    - "<package>/skills"        # required, see "The skill" below
 ```
 
 Set `LM_API_KEY` in `~/.hermes/.env` if the LM Studio server requires a token.

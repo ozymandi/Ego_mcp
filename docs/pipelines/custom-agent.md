@@ -26,7 +26,8 @@ let server;
 const connect = McpServer.prototype.connect;
 McpServer.prototype.connect = async function () { server = this; };
 StdioServerTransport.prototype.start = async () => {};
-await import(pathToFileURL("E:/Projects/gemma 4 figma mcp/dist/server.js").href);
+// <package>: the folder `gemma-figma-mcp setup --only custom` prints
+await import(pathToFileURL("<package>/dist/server.js").href);
 const [clientT, serverT] = InMemoryTransport.createLinkedPair();
 await connect.call(server, serverT);
 const mcp = new Client({ name: "my-agent", version: "1" });

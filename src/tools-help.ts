@@ -57,7 +57,7 @@ or hosted via Claude Code / Codex) to Figma. It exposes 100 tools in these group
 ws://localhost:7575
        │
  ┌─────┴──────┐
- │   daemon   │   started automatically by the first MCP server; log: daemon.log
+ │   daemon   │   started automatically by the first MCP server; log: daemon.log in the state folder
  └─┬────────┬─┘
    │        │
  plugin    MCP server(s) (spawned by the client per session)
@@ -145,7 +145,7 @@ const REST = `# REST tools
 
 Read data from any Figma file you have access to via the official API.
 These don't need the Figma desktop plugin — only a personal access token
-in \`.env\` (\`FIGMA_TOKEN\`).
+(\`FIGMA_TOKEN\` in \`.env\` in the state folder, e.g. %APPDATA%\\ego-figma-mcp).
 
 ## File-level tools
 - \`whoami\` — confirm the token works
@@ -191,7 +191,7 @@ Accepts either a raw key (\`a1B2c3D4\`) or a full Figma URL — both work:
 - \`https://www.figma.com/design/a1B2c3D4/My-Project\`
 - \`a1B2c3D4\`
 
-Set \`FIGMA_DEFAULT_FILE_KEY\` in \`.env\` to omit it from every call.
+Set \`FIGMA_DEFAULT_FILE_KEY\` in the state folder's \`.env\` to omit it from every call.
 
 ## Tips
 
@@ -260,10 +260,12 @@ const TROUBLESHOOT = `# Troubleshooting
 ## "Bridge daemon not reachable" / bridge_status shows disconnected
 
 The daemon normally starts by itself with the MCP server and restarts when
-you call \`bridge_status\`. If it stays unreachable, read \`daemon.log\` in the
-project root, then:
+you call \`bridge_status\`. If it stays unreachable, ask the user to run
+\`gemma-figma-mcp doctor\`: it checks the daemon, the port, the plugin and the
+token, and prints a fix for each problem. The daemon log is \`daemon.log\` in
+the state folder (%APPDATA%\\ego-figma-mcp on Windows).
 
-**Manual start:**
+**Manual start (from a clone):**
 \`\`\`
 npm run bridge
 \`\`\`
@@ -274,9 +276,9 @@ any client:
 \`\`\`
 pwsh -File scripts\\install-autostart.ps1
 \`\`\`
-Logs go to \`daemon.log\`. Remove with \`scripts\\uninstall-autostart.ps1\`.
+Logs go to \`daemon.log\` in the state folder. Remove with \`scripts\\uninstall-autostart.ps1\`.
 
-## Plugin shows red dot "disconnected"
+## Plugin shows a red dot, "Not connected"
 
 Open the plugin in Figma desktop (Plugins → Development → Gemma 4 MCP
 Bridge) while the daemon is running. The plugin auto-reconnects every 2s,
@@ -296,12 +298,10 @@ edit the text manually in Figma first, or use \`use_figma\` to set
 
 ## Port 7575 already in use
 
-Another process is listening on that port. Either kill it or change the
-port in \`.env\`:
-
-\`\`\`
-FIGMA_BRIDGE_PORT=7576
-\`\`\`
+Another process is listening on that port. Close it: the Figma plugin can
+only reach port 7575 (its manifest allows nothing else), so changing
+\`FIGMA_BRIDGE_PORT\` cuts the plugin off. \`gemma-figma-mcp doctor\` names the
+process holding the port.
 
 Then restart the daemon. The plugin defaults to 7575 — change its
 "WebSocket URL" field in the plugin window to match.
@@ -337,9 +337,9 @@ Gemma 4 MCP Bridge); \`bridge_status\` shows the build stamp of the running plug
 
 ## Where are the logs?
 
-- **Daemon**: \`daemon.log\` in the project root (or the terminal if you started it by hand).
+- **Daemon**: \`daemon.log\` in the state folder (or the terminal if you started it by hand).
 - **MCP server**: the client's MCP log (LM Studio → Developer panel; Hermes / Claude Code tool logs).
-- **Plugin**: the gray log area at the bottom of the plugin window.
+- **Plugin**: "Activity" in the plugin window.
 `;
 
 const CODE_CONNECT = `# Code Connect

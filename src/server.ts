@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import dotenv from "dotenv";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -12,6 +10,8 @@ import { ok, fail, type ToolResult } from "./result.js";
 import { outlineFile, outlineNodes } from "./outline.js";
 import { PluginBridge } from "./bridge.js";
 import { ensureDaemon, type DaemonStart } from "./daemon-launcher.js";
+import { distDir, loadEnv, migrateLegacyState, statePaths } from "./paths.js";
+import { isProfileName, profileTools, type ProfileName } from "./profiles.js";
 import { registerCanvasTools } from "./tools-canvas.js";
 import { registerHelpTools } from "./tools-help.js";
 import { registerLibraryTools } from "./tools-libraries.js";
@@ -32,14 +32,18 @@ import { registerTransferTools } from "./tools-transfer.js";
 
 // Resolve .env relative to this script, not process.cwd(). LM Studio (and
 // other MCP clients) launch the server from arbitrary working directories.
-const here = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.resolve(here, "../.env") });
-dotenv.config({ path: path.resolve(here, "../../.env") }); // when running via tsx from src/
+for (const m of migrateLegacyState()) {
+  console.error(`[gemma-figma-mcp] copied ${m.from} -> ${m.to} (one-time move to the state folder)`);
+}
+const envSource = loadEnv();
+if (envSource === "legacy") {
+  console.error(`[gemma-figma-mcp] using the token from the package folder; it belongs in ${statePaths.env}. Run: gemma-figma-mcp setup`);
+}
 
 const token = process.env.FIGMA_TOKEN;
 if (!token) {
   console.error(
-    "[gemma-figma-mcp] FIGMA_TOKEN is not set. Copy .env.example to .env and fill it in.",
+    `[gemma-figma-mcp] FIGMA_TOKEN is not set. Put FIGMA_TOKEN=<your token> in ${statePaths.env} (see .env.example), then restart the client.`,
   );
   process.exit(1);
 }
@@ -54,7 +58,7 @@ const bridgeUrl =
   `ws://localhost:${process.env.FIGMA_BRIDGE_PORT ?? 7575}`;
 // Bring the bridge daemon up if nobody is listening yet (detached; it
 // outlives this process). Clients then only need the plugin running in Figma.
-let daemonStart: DaemonStart = await ensureDaemon(bridgeUrl, here);
+let daemonStart: DaemonStart = await ensureDaemon(bridgeUrl, distDir);
 reportDaemon(daemonStart);
 function reportDaemon(d: DaemonStart): void {
   if (d.state === "started") console.error(`[gemma-figma-mcp] bridge daemon autostarted (pid ${d.pid}, log ${d.log})`);
@@ -62,13 +66,30 @@ function reportDaemon(d: DaemonStart): void {
 }
 const bridge = new PluginBridge({ url: bridgeUrl });
 
-const workspacesFile = path.resolve(here, "../.workspaces.json");
+const workspacesFile = statePaths.workspaces;
 const workspaces = new WorkspaceRegistry(workspacesFile);
 
 const server = new McpServer({
   name: "gemma-figma-mcp",
   version: "0.1.0",
 });
+
+// FIGMA_MCP_PROFILE=core|design limits the tools this server offers, for
+// clients that cannot filter tools themselves (src/profiles.ts).
+const profileEnv = process.env.FIGMA_MCP_PROFILE?.trim().toLowerCase() || undefined;
+let profile: ProfileName = "full";
+if (profileEnv && isProfileName(profileEnv)) profile = profileEnv;
+else if (profileEnv) {
+  console.error(`[gemma-figma-mcp] unknown FIGMA_MCP_PROFILE "${profileEnv}" (core, design, full); using full`);
+}
+const allowedTools = profileTools(profile);
+if (allowedTools) {
+  const register = server.registerTool.bind(server);
+  server.registerTool = ((name: string, ...rest: unknown[]) =>
+    allowedTools.has(name)
+      ? (register as (...a: unknown[]) => unknown)(name, ...rest)
+      : undefined) as typeof server.registerTool;
+}
 
 const fileKeyArg = z
   .string()
@@ -288,7 +309,7 @@ server.registerTool(
       if (!bridge.isConnected()) {
         // The daemon may have died since startup; try once more, then give
         // the bridge client a moment to reconnect (it retries every 2 s).
-        daemonStart = await ensureDaemon(bridgeUrl, here);
+        daemonStart = await ensureDaemon(bridgeUrl, distDir);
         reportDaemon(daemonStart);
         for (let i = 0; i < 20 && !bridge.isConnected(); i++) {
           await new Promise((r) => setTimeout(r, 200));
@@ -301,8 +322,8 @@ server.registerTool(
           autostart: daemonStart,
           hint:
             daemonStart.state === "disabled"
-              ? "Autostart is off. Start the daemon: start-bridge.bat or 'npm run bridge' in the project directory."
-              : `Could not start the bridge daemon automatically; check ${daemonStart.state === "failed" ? daemonStart.log : "daemon.log"} or run start-bridge.bat.`,
+              ? "Autostart is off. Start the daemon with 'node <package>/dist/daemon.js' (or start-bridge.bat in a clone); 'gemma-figma-mcp doctor' shows the paths."
+              : `Could not start the bridge daemon automatically; check ${daemonStart.state === "failed" ? daemonStart.log : statePaths.daemonLog} or run 'gemma-figma-mcp doctor'.`,
         };
       }
       let files: Awaited<ReturnType<typeof bridge.listFiles>> | undefined;
@@ -445,7 +466,7 @@ server.registerTool(
   async () => run(() => bridge.send("get_current_page")),
 );
 
-const screenshotDir = path.resolve(here, "../screenshots");
+const screenshotDir = statePaths.screenshots;
 
 interface PluginScreenshot {
   id: string;
@@ -488,7 +509,7 @@ server.registerTool(
   {
     title: "Screenshot Figma nodes",
     description:
-      "Render nodes via the plugin: saves to ./screenshots and returns the image inline. Omit node_ids for the selection. If pixels are unchanged since the last call, says so and sends no image.",
+      "Render nodes via the plugin: saves to the screenshots folder in the user state folder and returns the image inline. Omit node_ids for the selection. If pixels are unchanged since the last call, says so and sends no image.",
     inputSchema: {
       node_ids: z.array(z.string().min(1)).optional(),
       format: z.enum(["PNG", "JPG", "SVG"]).optional().default("PNG"),
@@ -591,19 +612,67 @@ function compactToolList(s: McpServer): void {
   };
   const original = inner._requestHandlers?.get("tools/list");
   if (!original) return;
-  const strip = (schema: unknown): unknown => {
-    if (!schema || typeof schema !== "object") return schema;
-    const o = { ...(schema as Record<string, unknown>) };
+  // Besides the noise, rewrite the few JSON Schema forms that Gemini-based
+  // clients (Google Antigravity) reject into equivalent plain ones; every
+  // other client reads them the same way.
+  //   exclusiveMinimum/Maximum -> minimum/maximum (integers: +-1)
+  //   type: [a, b]             -> anyOf: [{type: a}, {type: b}]
+  //   $ref (to a sibling)      -> the referenced schema, inlined
+  //   const: x                 -> enum: [x]
+  const resolveRef = (rootSchema: unknown, ref: string): unknown => {
+    if (!ref.startsWith("#/")) return undefined;
+    let cur: unknown = rootSchema;
+    for (const part of ref.slice(2).split("/")) {
+      if (!cur || typeof cur !== "object") return undefined;
+      cur = (cur as Record<string, unknown>)[part.replace(/~1/g, "/").replace(/~0/g, "~")];
+    }
+    return cur;
+  };
+  const strip = (schema: unknown, rootSchema: unknown = schema, depth = 0): unknown => {
+    if (!schema || typeof schema !== "object" || depth > 20) return schema;
+    let o = { ...(schema as Record<string, unknown>) };
+    if (typeof o.$ref === "string") {
+      const target = resolveRef(rootSchema, o.$ref);
+      if (target && typeof target === "object") {
+        const { $ref: _ref, ...rest } = o;
+        o = { ...(target as Record<string, unknown>), ...rest };
+      }
+    }
     delete o.$schema;
     if (o.additionalProperties === false) delete o.additionalProperties;
+    if ("const" in o) {
+      o.enum = [o.const];
+      delete o.const;
+    }
+    const isInt = o.type === "integer";
+    if (typeof o.exclusiveMinimum === "number") {
+      o.minimum = isInt ? o.exclusiveMinimum + 1 : o.exclusiveMinimum;
+      delete o.exclusiveMinimum;
+    }
+    if (typeof o.exclusiveMaximum === "number") {
+      o.maximum = isInt ? o.exclusiveMaximum - 1 : o.exclusiveMaximum;
+      delete o.exclusiveMaximum;
+    }
+    if (Array.isArray(o.type)) {
+      const types = o.type as string[];
+      delete o.type;
+      const nonNull = types.filter((t) => t !== "null");
+      if (nonNull.length !== types.length) o.nullable = true;
+      if (nonNull.length === 1) o.type = nonNull[0];
+      else o.anyOf = nonNull.map((t) => ({ type: t }));
+    }
     if (o.properties && typeof o.properties === "object") {
       const props: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(o.properties as Record<string, unknown>)) {
-        props[k] = strip(v);
+        props[k] = strip(v, rootSchema, depth + 1);
       }
       o.properties = props;
     }
-    if (o.items) o.items = strip(o.items);
+    if (o.items) o.items = strip(o.items, rootSchema, depth + 1);
+    if (Array.isArray(o.anyOf)) o.anyOf = o.anyOf.map((v) => strip(v, rootSchema, depth + 1));
+    if (o.additionalProperties && typeof o.additionalProperties === "object") {
+      o.additionalProperties = strip(o.additionalProperties, rootSchema, depth + 1);
+    }
     return o;
   };
   inner._requestHandlers!.set("tools/list", async (req, extra) => {

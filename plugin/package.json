@@ -8,10 +8,5 @@
     "typecheck": "node scripts/stamp.mjs && tsc --noEmit",
     "watch": "esbuild src/code.ts --bundle --outfile=dist/code.js --target=es2017 --format=iife --watch",
     "stamp": "node scripts/stamp.mjs"
-  },
-  "devDependencies": {
-    "@figma/plugin-typings": "^1.108.0",
-    "esbuild": "^0.24.0",
-    "typescript": "^5.7.2"
   }
 }

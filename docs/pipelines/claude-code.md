@@ -22,28 +22,24 @@ anything that writes into the open files.
 
 ## Setup
 
-1. Build once: `npm install && npm run build` in the repo.
-2. Register the server for every project (user scope), under a name that
-   cannot be confused with the official one:
+1. Install the package and let `setup` register it (see [the index](README.md)):
 
    ```powershell
-   claude mcp add --scope user figma-desktop -- node "E:/Projects/gemma 4 figma mcp/dist/server.js"
+   gemma-figma-mcp setup --only claude
    claude mcp get figma-desktop   # Status: Connected
    ```
 
-   Tools then appear as `mcp__figma-desktop__<tool>`. Project scope
-   (`.mcp.json` in a project folder) works too, but every project that
-   builds in Figma needs it, so user scope is the default here. A new
+   `setup` runs `claude mcp add figma-desktop --scope user -- node <package>/dist/server.js`
+   (user scope: every project that builds in Figma gets it) and links the
+   skill to `~/.claude/skills/figma-mcp` as a junction, so it follows the
+   package. Without the `claude` command on the PATH it prints that command
+   for you to run. The name `figma-desktop` cannot be confused with the
+   official server; tools appear as `mcp__figma-desktop__<tool>`. A new
    Claude Code session picks the server up; a running one does not.
-3. Link the skill so it follows the repo (no copy to keep in sync):
-
-   ```powershell
-   New-Item -ItemType Junction -Path "$HOME\.claude\skills\figma-mcp" -Target "E:\Projects\gemma 4 figma mcp\skills\figma-mcp"
-   ```
-
-   If `~/.claude` is itself a git repo (claude-sync), add
-   `skills/figma-mcp` to its `.gitignore`, as for any other junctioned skill.
-4. In Figma desktop run Plugins → Development → Gemma 4 MCP Bridge in each
+2. If `~/.claude` is itself a git repo (claude-sync), add
+   `skills/figma-mcp` to its `.gitignore`, as for any other junctioned
+   skill; `setup` and `doctor` remind you when the line is missing.
+3. In Figma desktop run Plugins → Development → Gemma 4 MCP Bridge in each
    file Claude should work in (green dot = connected). The bridge daemon
    starts with the first MCP server.
 

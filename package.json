@@ -5,11 +5,21 @@
   "private": true,
   "type": "module",
   "bin": {
-    "gemma-figma-mcp": "dist/server.js"
+    "gemma-figma-mcp": "dist/cli.js"
   },
+  "files": [
+    "dist",
+    "plugin/dist",
+    "plugin/manifest.json",
+    "skills",
+    "scripts/install-autostart.ps1",
+    "scripts/uninstall-autostart.ps1",
+    ".env.example"
+  ],
   "scripts": {
-    "build": "tsc && npm run build:plugin",
-    "build:server": "tsc",
+    "prepare": "npm run build",
+    "build": "tsc && npm run build:plugin && node scripts/check-profiles.mjs",
+    "build:server": "tsc && node scripts/check-profiles.mjs",
     "build:plugin": "cd plugin && npm run build",
     "start": "node dist/server.js",
     "bridge": "node dist/daemon.js",
@@ -22,18 +32,23 @@
     "eval": "node scripts/eval/run-eval.mjs",
     "eval:live": "node scripts/eval/run-live.mjs",
     "smoke:critique": "node scripts/smoke-critique.mjs",
-    "smoke:claude-route": "node scripts/smoke-claude-route.mjs"
+    "smoke:claude-route": "node scripts/smoke-claude-route.mjs",
+    "release": "node scripts/release.mjs",
+    "check:gemini": "node scripts/check-gemini-schemas.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.4",
     "dotenv": "^16.4.5",
     "lucide": "^1.55.0",
     "ws": "^8.18.0",
+    "yaml": "^2.9.1",
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@figma/plugin-typings": "^1.108.0",
     "@types/node": "^22.10.2",
     "@types/ws": "^8.5.13",
+    "esbuild": "^0.24.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   },

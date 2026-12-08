@@ -22,8 +22,12 @@ as they are, the file is backed up first):
 }
 ```
 
-and links the skill folder to `~/.gemini/config/skills/figma-mcp`. If a copied
-`figma-mcp` folder is already there, `setup` asks before moving it aside.
+and copies the skill folder to `~/.gemini/config/skills/figma-mcp`. Antigravity
+does not list skills that are links (junctions or symlinks), so this client
+gets a real copy: after an update of the package run `gemma-figma-mcp setup`
+again to refresh it (`doctor` warns when the copy is behind). A folder there
+that is not this skill is moved to `backups/` in the state folder, after a
+question.
 The older `~/.gemini/antigravity/mcp_config.json` and the Gemini CLI's
 `~/.gemini/settings.json` are not touched. Restart Antigravity (or reload its
 MCP servers) to pick the server up.
@@ -38,9 +42,9 @@ gets the same, simpler schemas. `npm run check:gemini` checks them.
 Four arguments are free-form maps (`create_instance.properties`,
 `set_instance_properties.properties`, `create_variable.values_by_mode`,
 `create_variables.variables[].values_by_mode`). Gemini's strict schema subset
-has no form for them; clients that pass Gemini the full JSON Schema accept
-them. If Antigravity refuses these tools, the rest still work; report it and
-they get a string form for Gemini.
+has no form for them, but Antigravity passes the full JSON Schema: checked on
+2026-12-08, Gemini took all 74 `design` tools, these four included, and called
+`bridge_status` through them.
 
 ## Example
 

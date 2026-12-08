@@ -243,7 +243,7 @@ own entries:
 | Claude Code | `claude mcp add figma-desktop --scope user`; skill link `~/.claude/skills/figma-mcp` | `full` |
 | Codex | `[mcp_servers.figma-desktop]` in `~/.codex/config.toml`; skill link `~/.codex/skills/figma-mcp` | `design` |
 | LM Studio | `figma-desktop` in `~/.lmstudio/mcp.json`; a system prompt to paste, in the state folder | `core` |
-| Google Antigravity | `figma-desktop` in `~/.gemini/config/mcp_config.json`; skill link `~/.gemini/config/skills/figma-mcp` | `design` |
+| Google Antigravity | `figma-desktop` in `~/.gemini/config/mcp_config.json`; a copy of the skill in `~/.gemini/config/skills/figma-mcp` (Antigravity ignores links) | `design` |
 | Your own agent | nothing; `--only custom` prints a launch snippet | — |
 
 ```powershell
@@ -258,8 +258,11 @@ Server names stay `figma-desktop` and `gemma_figma`, so tool names
 working. Configs call `node <absolute path>/dist/server.js`, not the npm
 command shim, which clients that spawn without a shell cannot run. Skill links
 are directory junctions on Windows (no admin rights needed), so an update of
-the package reaches every client. Running `setup` again with nothing changed
-writes nothing. To undo, restore the `.bak-` files.
+the package reaches Claude Code and Codex by itself. Antigravity does not list
+skills that are links, so it gets a copy: run `gemma-figma-mcp setup` after an
+update to refresh it (`doctor` warns when it is behind). Running `setup` again
+with nothing changed writes nothing. To undo, restore the `.bak-` files; a
+replaced skill folder is kept in `backups/` in the state folder.
 
 The server limits its own tool list when `FIGMA_MCP_PROFILE` is `core` or
 `design`; that is how LM Studio, Codex and Antigravity get a profile. Hermes

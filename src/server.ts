@@ -71,7 +71,7 @@ const workspaces = new WorkspaceRegistry(workspacesFile);
 
 const server = new McpServer({
   name: "gemma-figma-mcp",
-  version: "0.1.0",
+  version: "0.1.1",
 });
 
 // FIGMA_MCP_PROFILE=core|design limits the tools this server offers, for

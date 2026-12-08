@@ -51,7 +51,7 @@ One module per client with the same shape: `detect()`, `plan(copy, profile)` tha
 - TOML (Codex): text-level edit of the single `[mcp_servers.figma-desktop]` table and its sub-tables, so comments and the order of other tables survive. A full TOML parser would reformat the file.
 - YAML (Hermes): comment-preserving edit with the `yaml` package's document API (new dependency).
 - Claude Code: run `claude mcp remove`/`add --scope user`, so its own file format stays its concern. Fallback is to print the command.
-- Skill links: `fs.symlink(target, path, 'junction')` on Windows, `'dir'` elsewhere.
+- Skill links: `fs.symlink(target, path, 'junction')` on Windows, `'dir'` elsewhere. Antigravity gets a real copy instead (it does not list linked skills, found in the live check): setup compares a hash of the files and refreshes the copy; replaced folders go to `backups/` in the state folder so no `figma-mcp.bak-*` sits next to a skill.
 
 ### Defaults per client
 Profiles: Hermes `core` via `tools.include`, LM Studio `core`, Codex and Antigravity `design`, Claude Code none (full; it loads tools on demand). `--profile` overrides all. These follow the eval results in `docs/eval-2026-10-11.md` (core about 3-4k prompt tokens per turn, full about 10-12k).

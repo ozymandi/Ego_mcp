@@ -48,9 +48,9 @@ Constraints for every group: do not change the designer's Figma files; do not ru
 
 ## 7. Live verification on the development machine (~1.5-2.5 h)
 
-- [ ] 7.1 With the designer: `gemma-figma-mcp stop`, global install from the latest release, `setup --dry-run`, review the plan, then `setup`; verify backups exist for every changed config
-- [ ] 7.2 Designer imports the plugin from the printed manifest path in Figma; verify `doctor` is all green
-- [ ] 7.3 Read-only check per client that is installed here (Claude Code, Hermes + LM Studio, Codex, LM Studio chat, Antigravity): the client lists the bridge tools and `bridge_status` / `list_files` succeed; record in `task.md` which clients were verified live and which only had their config written
+- [x] 7.1 With the designer: `gemma-figma-mcp stop`, global install from the latest release, `setup --dry-run`, review the plan, then `setup`; verify backups exist for every changed config
+- [x] 7.2 Designer imports the plugin from the printed manifest path in Figma; verify `doctor` is all green
+- [x] 7.3 Read-only check per client that is installed here (Claude Code, Hermes + LM Studio, Codex, LM Studio chat, Antigravity): the client lists the bridge tools and `bridge_status` / `list_files` succeed; record in `task.md` which clients were verified live and which only had their config written
 
 ## Workflow follow-up
 

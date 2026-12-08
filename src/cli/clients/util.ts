@@ -1,19 +1,25 @@
 // Helpers shared by the client modules: backups, JSON configs, skill links.
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
   renameSync,
+  rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { samePath } from "../common.js";
+import { stateDir } from "../../paths.js";
 import type { Copy, Edit, Profile } from "./types.js";
 
 export const home = () => os.homedir();
@@ -161,19 +167,143 @@ export function skillLinkEdit(linkPath: string, copy: Copy): Edit | null {
   if (state === "missing") {
     return { target: linkPath, summary: `link skill -> ${copy.skillDir}`, apply: make };
   }
-  const moved = `${linkPath}.bak-${stamp()}`;
+  if (state === "other") {
+    return {
+      target: linkPath,
+      summary: `re-link skill (was ${safeReadlink(linkPath)}) -> ${copy.skillDir}`,
+      apply() {
+        removeLink(linkPath);
+        make();
+      },
+    };
+  }
+  const moved = skillBackupPath(linkPath);
   return {
     target: linkPath,
-    summary:
-      state === "other"
-        ? `re-link skill (was ${safeReadlink(linkPath)}) -> ${copy.skillDir}`
-        : `move the existing folder to ${path.basename(moved)} and link skill -> ${copy.skillDir}`,
-    risky: state === "folder",
+    summary: `move the existing folder to ${moved} and link skill -> ${copy.skillDir}`,
+    risky: true,
     apply() {
-      renameSync(linkPath, moved);
+      moveFolder(linkPath, moved);
       make();
     },
   };
+}
+
+// Backups of replaced skill folders go to the state folder, never next to
+// the skill: a client would list a figma-mcp.bak-* folder as a second skill.
+function skillBackupPath(skillPath: string): string {
+  const client = path.basename(path.dirname(path.dirname(skillPath))) || "client";
+  return path.join(stateDir, "backups", `${client.replace(/^\./, "")}-${path.basename(skillPath)}-${stamp()}`);
+}
+
+function moveFolder(from: string, to: string): void {
+  mkdirSync(path.dirname(to), { recursive: true });
+  try {
+    renameSync(from, to);
+  } catch {
+    // another drive: copy, then remove
+    cpSync(from, to, { recursive: true });
+    rmSync(from, { recursive: true, force: true });
+  }
+}
+
+/** Removes a symlink or junction without touching its target. */
+function removeLink(p: string): void {
+  try {
+    unlinkSync(p);
+  } catch {
+    rmSync(p, { recursive: false, force: true });
+  }
+}
+
+/** Hash of every file under a folder (relative path + bytes). */
+function folderHash(dir: string): string {
+  const h = createHash("sha1");
+  const walk = (d: string, rel: string) => {
+    for (const name of readdirSync(d).sort()) {
+      const full = path.join(d, name);
+      const st = lstatSync(full);
+      if (st.isDirectory()) walk(full, `${rel}${name}/`);
+      else if (st.isFile()) {
+        h.update(`${rel}${name}\0`);
+        h.update(readFileSync(full));
+      }
+    }
+  };
+  walk(dir, "");
+  return h.digest("hex");
+}
+
+/** True when SKILL.md in a folder declares the given skill name. */
+function skillName(dir: string): string | null {
+  try {
+    const m = /^name:\s*(\S+)/m.exec(readFileSync(path.join(dir, "SKILL.md"), "utf8"));
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+export type CopyState = "current" | "stale" | "link" | "missing" | "foreign";
+
+/** State of a copied skill folder (for clients that do not follow links). */
+export function copyState(dest: string, copy: Copy): CopyState {
+  let st;
+  try {
+    st = lstatSync(dest);
+  } catch {
+    return "missing";
+  }
+  if (st.isSymbolicLink()) return "link";
+  if (!st.isDirectory()) return "foreign";
+  if (skillName(dest) !== path.basename(copy.skillDir)) return "foreign";
+  return folderHash(dest) === folderHash(copy.skillDir) ? "current" : "stale";
+}
+
+/** Edit that puts a real copy of the skill folder at <dest>. */
+export function skillCopyEdit(dest: string, copy: Copy): Edit | null {
+  const state = copyState(dest, copy);
+  if (state === "current") return null;
+  const put = () => {
+    mkdirSync(path.dirname(dest), { recursive: true });
+    cpSync(copy.skillDir, dest, { recursive: true });
+  };
+  if (state === "missing") return { target: dest, summary: `copy skill from ${copy.skillDir}`, apply: put };
+  if (state === "link") {
+    return {
+      target: dest,
+      summary: `replace the skill link (was ${safeReadlink(dest)}) with a copy of ${copy.skillDir}`,
+      apply() {
+        removeLink(dest);
+        put();
+      },
+    };
+  }
+  if (state === "stale") {
+    return {
+      target: dest,
+      summary: `refresh the skill copy from ${copy.skillDir}`,
+      apply() {
+        rmSync(dest, { recursive: true, force: true });
+        put();
+      },
+    };
+  }
+  const moved = skillBackupPath(dest);
+  return {
+    target: dest,
+    summary: `move the existing folder to ${moved} and copy skill from ${copy.skillDir}`,
+    risky: true,
+    apply() {
+      moveFolder(dest, moved);
+      put();
+    },
+  };
+}
+
+export function skillCopyState(dest: string, copy: Copy): "current" | "other" | "missing" {
+  const s = copyState(dest, copy);
+  return s === "current" ? "current" : s === "missing" ? "missing" : "other";
 }
 
 function safeReadlink(p: string): string {

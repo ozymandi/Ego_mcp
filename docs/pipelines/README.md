@@ -27,7 +27,7 @@ prints as "this copy" (the global npm package, or your clone).
 | [Hermes Agent + LM Studio](hermes-local.md) | local: Qwen3.8 27B, Gemma 4 31B | index in context, schemas on demand, one call per turn | `skills.external_dirs` | local models: build from a reference, edit, atomize; not creation from a brief |
 | [Claude Code](claude-code.md) | Claude | deferred, loaded on demand | `.claude/skills/` | hosted models; creation from a brief |
 | [Codex](codex.md) | OpenAI | `design` profile (server-side) | `~/.codex/skills/` | |
-| [Google Antigravity](antigravity.md) | Gemini | `design` profile (server-side) | `~/.gemini/config/skills/` | |
+| [Google Antigravity](antigravity.md) | Gemini | `design` profile (server-side) | copy in `~/.gemini/config/skills/` | |
 | [LM Studio chat](lmstudio-chat.md) | local | `core` profile (server-side, ~4k tokens) | system prompt | quick manual checks |
 | [Your own agent loop](custom-agent.md) | any OpenAI-compatible | whatever you pass | you decide | automation, evals |
 

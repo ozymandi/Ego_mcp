@@ -8,8 +8,8 @@ import {
   jsonServerEdit,
   readJsonServer,
   serverState,
-  skillLinkEdit,
-  skillState,
+  skillCopyEdit,
+  skillCopyState,
   stdioEntry,
 } from "./util.js";
 
@@ -73,7 +73,7 @@ export const antigravity: ClientModule = {
       found,
       where: agFile(),
       ...serverState(entry, copy),
-      skill: found ? skillState(agSkill(), copy) : "n/a",
+      skill: found ? skillCopyState(agSkill(), copy) : "n/a",
       notes: [],
     };
   },
@@ -81,8 +81,10 @@ export const antigravity: ClientModule = {
     const edits: Edit[] = [];
     const e = jsonServerEdit(agFile(), NAME, stdioEntry(copy, profile ?? "design"));
     if (e) edits.push(e);
-    const l = skillLinkEdit(agSkill(), copy);
-    if (l) edits.push(l);
+    // Antigravity does not list skills that are links (checked 2026-12-08),
+    // so it gets a real copy; setup refreshes it after an update.
+    const c = skillCopyEdit(agSkill(), copy);
+    if (c) edits.push(c);
     return edits;
   },
 };

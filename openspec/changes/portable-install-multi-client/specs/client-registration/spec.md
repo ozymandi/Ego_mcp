@@ -85,11 +85,16 @@ For LM Studio, setup SHALL add `figma-desktop` to `~/.lmstudio/mcp.json` with `F
 - **THEN** the state folder contains `lmstudio-system-prompt.md` and setup prints its path
 
 ### Requirement: Google Antigravity registration
-For Antigravity, setup SHALL add `figma-desktop` to `~/.gemini/config/mcp_config.json` with `FIGMA_MCP_PROFILE` set from `--profile` (default `design`), and link the skill folder to `~/.gemini/config/skills/figma-mcp`. It SHALL NOT edit the older `~/.gemini/antigravity/mcp_config.json` or the Gemini CLI `~/.gemini/settings.json`.
+For Antigravity, setup SHALL add `figma-desktop` to `~/.gemini/config/mcp_config.json` with `FIGMA_MCP_PROFILE` set from `--profile` (default `design`), and put a real copy of the skill folder at `~/.gemini/config/skills/figma-mcp`, because Antigravity does not list skills that are links. It SHALL NOT edit the older `~/.gemini/antigravity/mcp_config.json` or the Gemini CLI `~/.gemini/settings.json`.
 
 #### Scenario: Antigravity config with other servers
 - **WHEN** `mcp_config.json` lists other servers
 - **THEN** they are unchanged and `figma-desktop` is added
+
+#### Scenario: Antigravity skill copy
+- **WHEN** the Antigravity skill path is a link, or a copy whose files differ from the package's skill
+- **THEN** setup replaces it with a fresh copy, and Antigravity lists the `figma-mcp` skill
+- **AND** a copy that matches the package is reported as up to date and not rewritten
 
 ### Requirement: Custom agent snippet
 For a custom agent, setup SHALL print a stdio launch snippet (command, arguments, environment) for the current copy instead of writing any file.
@@ -99,11 +104,15 @@ For a custom agent, setup SHALL print a stdio launch snippet (command, arguments
 - **THEN** a snippet with the absolute `dist/server.js` path is printed and no file is changed
 
 ### Requirement: Skill links without admin rights
-Skill folders SHALL be linked so that updates to the package reach every client, without requiring administrator rights (directory junctions on Windows, symlinks elsewhere). An existing non-link folder at the target SHALL NOT be replaced without confirmation.
+Skill folders SHALL be linked so that updates to the package reach every client, without requiring administrator rights (directory junctions on Windows, symlinks elsewhere); Antigravity is the exception and gets a copy. A folder at the target that is not a copy of this skill SHALL NOT be replaced without confirmation, and its backup SHALL go to the state folder, never next to the skill.
 
 #### Scenario: Existing copied skill folder
 - **WHEN** the target skill path is an ordinary folder, not a link
-- **THEN** setup reports it and asks before moving it to a backup and linking
+- **THEN** setup reports it and asks before moving it to a backup in the state folder and linking
+
+#### Scenario: No duplicate skill from a backup
+- **WHEN** setup replaces a skill folder
+- **THEN** no `figma-mcp.bak-*` folder is left inside any client's skills folder
 
 ### Requirement: Figma plugin manifest path
 Setup SHALL print the absolute path of the plugin `manifest.json` in the current copy, with the one manual step to import it in Figma desktop.

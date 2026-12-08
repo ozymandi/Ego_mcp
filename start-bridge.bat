@@ -5,7 +5,7 @@ cd /d "%~dp0"
 title Gemma 4 Figma MCP Bridge (close this window to stop)
 echo.
 echo Starting bridge daemon on ws://localhost:7575 ...
-echo In Figma: Plugins ^> Development ^> Gemma 4 MCP Bridge  (click Reconnect if needed)
+echo In Figma: Plugins ^> Development ^> Haron  (click Reconnect if needed)
 echo.
 node dist\daemon.js
 echo.

@@ -280,8 +280,7 @@ Logs go to \`daemon.log\` in the state folder. Remove with \`scripts\\uninstall-
 
 ## Plugin shows a red dot, "Not connected"
 
-Open the plugin in Figma desktop (Plugins → Development → Gemma 4 MCP
-Bridge) while the daemon is running. The plugin auto-reconnects every 2s,
+Open the plugin in Figma desktop (Plugins → Development → Haron) while the daemon is running. The plugin auto-reconnects every 2s,
 so once the daemon is up the dot turns green within seconds.
 
 ## "Plugin not connected" when calling use_figma / canvas tools
@@ -333,7 +332,7 @@ output-token limit is low they stop mid-reasoning and look like they
 ## A canvas tool returns an old-looking result or lacks a field
 
 The plugin in Figma is an older build. Re-run it (Plugins → Development →
-Gemma 4 MCP Bridge); \`bridge_status\` shows the build stamp of the running plugin.
+Haron); \`bridge_status\` shows the build stamp of the running plugin.
 
 ## Where are the logs?
 

@@ -184,6 +184,71 @@ figma.currentPage.appendChild(inst);
 return { component: comp.id, instance: inst.id };
 ```
 
+## 9b. Component with properties (tool calls, no JS)
+
+```
+create_component(node_id: <frame "Button">)                      -> comp id
+add_component_property(comp, "Label", TEXT, "Continue")          -> key Label#1:2
+add_component_property(comp, "Show icon", BOOLEAN, true)
+add_component_property(comp, "Icon", INSTANCE_SWAP, <icon component id>, preferred_component_ids: [...])
+bind_component_property(comp, "Label", <text layer id>)          -> characters
+bind_component_property(comp, "Show icon", <icon instance id>)   -> visible
+bind_component_property(comp, "Icon", <icon instance id>)        -> mainComponent
+combine_as_variants(...)  // variants after the properties, so every variant carries them
+create_instance(component_id, x, y, properties: { Label: "Buy" })
+```
+
+## 9c. Styles, effects and a theme (tool calls)
+
+```
+create_paint_style("Brand/Primary", color: {variable: "color/brand"})   // bound to the token
+create_effect_style("Elevation/2", [{type: DROP_SHADOW, y: 4, blur: 12, color: "#00000026"}])
+apply_style("Brand/Primary", target: fill, node_ids)
+apply_style("Elevation/2", target: effect, node_ids)
+add_variable_mode("Theme", "Dark")  then  set_variable_value per variable for Dark
+clone_node(screen) -> set_explicit_mode([clone], "Theme", "Dark") -> get_screenshot both
+```
+
+## 9d. Prototype a flow (tool calls)
+
+```
+set_reactions(<Continue button>, [{trigger: click, action: navigate, destination: "Step 2", transition: smart_animate, duration_ms: 300}])
+set_reactions(<Menu icon>, [{trigger: click, action: overlay, destination: "Menu", transition: move_in, direction: RIGHT}])
+set_reactions(<Close>, [{trigger: click, action: close_overlay}])
+set_flow_starting_points([{name: "Onboarding", frame: "Welcome"}])
+get_reactions(<screen>, scope: children)   // check what is wired
+```
+
+## 9e. Google Flow images into a layout (tool calls)
+
+```
+list_flow_images()                         -> project names (workspace "flow", registered by setup)
+list_flow_images(project: "pau-lina")      -> newest images first, paths like "pau-lina/frames/x.png"
+place_images(frame_id: <Moodboard>, layout: grid, columns: 3, gap: 16,
+             sources: [{workspace: "flow", path: "pau-lina/frames/x.png"}, ...])
+place_images(frame_id: <Hero>, layout: stack, sources: [{workspace: "flow", folder: "pau-lina/bible", pattern: "*.png"}])
+set_image_fill(<Photo placeholder>, {url: "https://..."}, scale_mode: FILL)
+```
+
+Every image is its own layer named after its file. A URL that answers with a sign-in page is reported as "not an image": download it with the google-flow skill first.
+
+## 9f. Analysis board in FigJam (tool calls)
+
+```
+select_file("lenekob [figjam]")
+create_section("2. Analytics 2026", x: 80, y: 1872, width: 3940, height: 1964, color: "#fff7f0")   -> section id
+create_text(...) for the block title and the one-line takeaway, parent_id: section
+create_table(parent_id: section, x: 80, y: 560, column_widths: [420, 200, 200],
+             rows: [["Source", "Visits", "Requests"], ["Google", "1 204", "31"], ["Direct", "2 310", "4"]])
+fill_table(table_id, rows: [["Bing", "88", "1"]], start_row: 3)     // grows the table
+get_table(table_id)                                                  // read back for a report
+create_sitemap(x: 160, y: 560, root: {title: "lenekob.com", count: "331 URL",
+               children: [{title: "Coaching", count: 1200, children: [{title: "1:1", count: 300}]}, {title: "Blog", children: [...]}]})
+save_version("Board v1")  then  export_nodes([section], format: PDF, workspace: "client")
+```
+
+Stat cards (a number and a caption) are a small section with two `create_text` calls; keep their sizes equal in a row.
+
 ## 10. Local variables (works on any plan via the plugin)
 
 ```js

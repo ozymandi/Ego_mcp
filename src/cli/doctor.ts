@@ -156,7 +156,7 @@ export async function run(_args: string[]): Promise<number> {
     if (files === null) {
       warn("Could not ask the daemon for connected Figma files");
     } else if (files.length === 0) {
-      warn("No Figma file has the plugin running", `in Figma: Plugins > Development > Gemma 4 MCP Bridge (import from ${manifestPath} if it is not listed)`);
+      warn("No Figma file has the plugin running", `in Figma: Plugins > Development > Haron (import from ${manifestPath} if it is not listed)`);
     } else {
       for (const f of files) {
         const label = `${f.file ?? "?"} [${f.editor_type ?? "?"}]`;

@@ -1,6 +1,6 @@
 // Shape shared by the per-client modules used by `setup` and `doctor`.
 
-export type Profile = "core" | "design" | "full";
+export type Profile = "core" | "design" | "architecture" | "full";
 
 /** The copy setup registers: paths of the package or clone it runs from. */
 export interface Copy {

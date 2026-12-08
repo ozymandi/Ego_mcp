@@ -87,6 +87,13 @@ agent:  create_component {node_id: badge1, name: "Status=Paid"} … ×4
         list_components {name_pattern: "^Badge/"} → 1 set, 4 variants
 ```
 
+Give components real properties before combining variants, so every variant
+carries them: `add_component_property` (TEXT label, BOOLEAN "Show icon",
+INSTANCE_SWAP icon) and `bind_component_property` per layer (recipe 9b in the
+skill's `references/snippets.md`). Shared colours and shadows become styles:
+`create_paint_style` (bound to the token variable), `create_effect_style`,
+then `apply_style`.
+
 Do the same for buttons, inputs, table rows, cards, headers. Naming:
 `Family/Name`, variant props `Prop=Value`. Boolean props for optional parts
 (`Show icon=true`), text props for labels (`Label#…` keys appear in
@@ -147,9 +154,15 @@ you:    Produce the hand-off for "Invoices": the screen spec, one spec per
 agent:  get_node_spec {node_id: screen} → write_text_file handoff/invoices.md
         get_node_spec {node_id: set} per component → handoff/components/*.md
         list_variables {collection_id} → handoff/tokens.json
-        get_screenshot {node_ids: [screen], scale: 2} → screenshots/… (copy to handoff)
-        use_figma (exportAsync SVG on icon components) or get_image {format: "svg"} → handoff/icons/
+        export_nodes {node_ids: [screen], format: PNG, scales: [1, 2], workspace: handoff}
+        export_nodes {node_ids: [icon components], format: SVG, workspace: handoff, folder: icons}
+        get_css {node_id: card} → handoff/components/card.css (write_text_file)
+        set_annotations {node_id: button, annotations: [{label: "Min tap target 44 px", category: "Interaction", properties: [width, height]}]}
+        add_measurement {from_id: card A, from_side: RIGHT, to_id: card B, to_side: LEFT}
 ```
+
+Annotations and measurements stay in the file and show in Dev Mode; the
+developer sees the note next to the layer it is about.
 
 What each target consumes:
 
@@ -172,6 +185,7 @@ instance component + properties.
 - [ ] no default layer names, no hidden layers, no off-grid spacing
 - [ ] `critique_design` on the screen: 0 primary
 - [ ] `handoff/` has the screen spec, component specs, tokens, icons, 2x PNG
+- [ ] components have TEXT/BOOLEAN/INSTANCE_SWAP properties bound to their layers; key decisions are annotations in Dev Mode
 - [ ] optional: Code Connect files published for the code targets
 
 ## Gaps and workarounds
@@ -180,9 +194,9 @@ instance component + properties.
   it proves useful, it becomes `find_repeated_patterns`.
 - **Moving nodes between pages** is `use_figma` (`targetPage.appendChild(node)`
   keeps the id; snippet 11b); `move_node` is same-page only.
-- **Text styles** have no structured tool yet (`use_figma`:
-  `figma.createTextStyle()`, `await node.setTextStyleIdAsync(style.id)`;
-  snippet 11c in the skill's `references/snippets.md`).
+- **Moving nodes between pages** now has `move_to_page`; text styles have
+  `create_text_style` / `apply_text_style`; paint, effect and grid styles have
+  `create_*_style` / `apply_style` (phase 10 and 12).
 
 ## Running it in Hermes
 

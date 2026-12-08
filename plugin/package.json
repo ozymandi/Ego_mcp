@@ -2,7 +2,7 @@
   "name": "gemma-figma-mcp-plugin",
   "version": "0.1.0",
   "private": true,
-  "description": "Figma plugin bridging the Figma canvas to the Gemma 4 MCP server over WebSocket.",
+  "description": "Figma plugin bridging the Figma canvas to the gemma-figma-mcp server over WebSocket.",
   "scripts": {
     "build": "node scripts/stamp.mjs && esbuild src/code.ts --bundle --outfile=dist/code.js --target=es2017 --format=iife && esbuild src/ui.ts --bundle --outfile=dist/ui.js --target=es2017 --format=iife && node scripts/build-ui.mjs",
     "typecheck": "node scripts/stamp.mjs && tsc --noEmit",

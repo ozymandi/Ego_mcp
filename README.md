@@ -21,7 +21,7 @@ gemma-figma-mcp doctor              # checks everything end to end
    (`%APPDATA%\ego-figma-mcp\.env` on Windows): `FIGMA_TOKEN=figd_...`.
 2. Figma desktop → Plugins → Development → Import plugin from manifest… → the
    `manifest.json` path `setup` prints (once per machine). Run the plugin
-   (Plugins → Development → Gemma 4 MCP Bridge): green dot = connected.
+   (Plugins → Development → Haron): green dot = connected.
 3. Use any registered client: Hermes Agent, Claude Code, Codex, LM Studio,
    Google Antigravity. Per-client notes: [docs/pipelines/](docs/pipelines/README.md).
 4. What to ask for, step by step: [docs/workflows/](docs/workflows/README.md); how to phrase it for a local model: [docs/prompt-templates.md](docs/prompt-templates.md)
@@ -29,8 +29,8 @@ gemma-figma-mcp doctor              # checks everything end to end
    proposal first, atomize a finished design for hand-off).
 
 The bridge daemon between plugin and server starts itself with the first MCP
-server; nothing else to run. 100 tools; local models should use a profile
-(`core` 30 tools, `design` 74) — see [Profiles](docs/pipelines/README.md#profiles).
+server; nothing else to run. 138 tools; local models should use a profile
+(`core` 33 tools, `design` 110, `architecture` 43 for analysis boards) — see [Profiles](docs/pipelines/README.md#profiles).
 Measured accuracy per model: [docs/eval-2026-10-11.md](docs/eval-2026-10-11.md).
 
 - Phase 1 — REST read tools + posting comments. ✅
@@ -44,6 +44,7 @@ Measured accuracy per model: [docs/eval-2026-10-11.md](docs/eval-2026-10-11.md).
 - Phase 9 — `critique_design`: deterministic design review (43 rules). ✅
 - Phase 10 — Claude Code route: several open files at once, local fonts and text styles, `move_to_page`, FigJam → design via SVG. ✅
 - Phase 11 — Install from a GitHub release on any machine, per-user state folder, `setup` / `doctor` / `stop` for Hermes, Claude Code, Codex, LM Studio and Antigravity, server-side tool profiles. ✅
+- Phase 12 (0.2.0 "Харон") — native tools for version checkpoints and one undo step per call, paint/effect/grid styles and effects, component properties, variable modes and library variables, grid auto layout, layout grids, constraints, boolean and outline operations, Dev Mode annotations and measurements, exports and CSS, prototype interactions and flows, images from URLs and Google Flow placed into frames as layers; an `architecture` mode for FigJam analysis boards with sections, native tables and site-map trees. 138 tools.
 - Agent skill (`skills/figma-mcp/`) for Hermes Agent / Claude Code / Codex. ✅
 - Token diet for local models (outline reads, response cap, compact schemas), `use_figma` helpers + error hints. ✅
 - Eval harness: first-call accuracy and multi-step live tasks (`npm run eval`, `npm run eval:live`). ✅
@@ -250,6 +251,7 @@ own entries:
 gemma-figma-mcp setup --dry-run                 # plan only
 gemma-figma-mcp setup --only hermes,claude      # some clients
 gemma-figma-mcp setup --profile design          # one profile for every client
+gemma-figma-mcp setup --only hermes --profile architecture   # boards only: frames, text, sections, tables, site maps
 gemma-figma-mcp setup --yes                     # no questions (replacing a real folder with a link still asks)
 ```
 
@@ -321,7 +323,7 @@ The plugin connects to the bridge daemon over WebSocket.
 1. Open **Figma desktop** (the plugin runtime requires desktop, not the browser).
 2. Top menu → **Plugins → Development → Import plugin from manifest…**
 3. Select the `manifest.json` path that `setup` prints (`<package>/plugin/manifest.json`).
-4. Run the plugin: **Plugins → Development → Gemma 4 MCP Bridge**.
+4. Run the plugin: **Plugins → Development → Haron**.
 5. The window shows a green dot and the file, bridge and build when it is connected.
 
 Once connected, every canvas tool works (`bridge_status` shows the open file,

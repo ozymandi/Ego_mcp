@@ -123,7 +123,18 @@ export function registerComponentTools(server: McpServer, bridge: PluginBridge):
             inst.x = ${x}; inst.y = ${y};
             ${name ? `inst.name = ${J(name)};` : ""}
             ${appendToParent("inst", parent_id)}
-            ${properties ? `inst.setProperties(${J(properties)});` : ""}
+            ${properties ? `
+            {
+              // Bare names work for text/boolean props ("Label" -> "Label#12:3").
+              const have = inst.componentProperties || {};
+              const mapped = {};
+              for (const [k, v] of Object.entries(${J(properties)})) {
+                const full = k in have ? k : Object.keys(have).find(h => h.split('#')[0] === k);
+                if (!full) throw new Error('Unknown property "' + k + '". Available: ' + Object.keys(have).join(', '));
+                mapped[full] = v;
+              }
+              inst.setProperties(mapped);
+            }` : ""}
             ${propSummary}
             return { id: inst.id, name: inst.name, type: inst.type, width: inst.width, height: inst.height,
                      main_component: { id: comp.id, name: comp.name, key: comp.key },

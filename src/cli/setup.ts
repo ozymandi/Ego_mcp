@@ -5,13 +5,15 @@
 //   --yes, -y          apply without asking
 //   --only a,b         only these clients (hermes, claude, codex, lmstudio,
 //                      antigravity, custom)
-//   --profile p        core | design | full for every client (default per client:
+//   --profile p        core | design | architecture | full for every client (default per client:
 //                      Hermes and LM Studio core, Codex and Antigravity design,
 //                      Claude Code full)
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
+import os from "node:os";
 import { migrateLegacyState, packageRoot, statePaths } from "../paths.js";
+import { WorkspaceRegistry } from "../workspaces.js";
 import { isProfileName, type ProfileName } from "../profiles.js";
 import { clients } from "./clients/index.js";
 import type { ClientModule, Edit } from "./clients/types.js";
@@ -19,7 +21,36 @@ import { backupFile } from "./clients/util.js";
 import { flagValue, hasFlag, manifestPath } from "./common.js";
 import { currentCopy } from "./copy.js";
 
-const KNOWN = [...clients.map((c) => c.id), "custom"];
+const KNOWN = [...clients.map((c) => c.id), "custom", "flow"];
+
+const FLOW_CLIENT: ClientModule = {
+  id: "flow",
+  label: "Google Flow images",
+  inspect: () => ({ found: true, where: "", server: "n/a", skill: "n/a", notes: [] }),
+  plan: () => [],
+  after: () => ["Google Flow: restart the MCP clients so they see the flow workspace."],
+};
+
+/** Registers the Google Flow projects folder as workspace "flow" when it exists. */
+function flowWorkspaceEdit(): Edit | null {
+  const candidates = [
+    process.env.FLOW_PROJECTS_DIR,
+    process.platform === "win32" ? "C:/Projects/Flow/projects" : undefined,
+    path.join(os.homedir(), "Projects", "Flow", "projects"),
+  ].filter((p): p is string => Boolean(p));
+  const dir = candidates.find((p) => existsSync(p));
+  if (!dir) return null;
+  const registry = new WorkspaceRegistry(statePaths.workspaces);
+  const current = registry.list().find((w) => w.name === "flow");
+  if (current) return null;
+  return {
+    target: statePaths.workspaces,
+    summary: `register workspace flow -> ${dir} (Google Flow images for place_images)`,
+    apply() {
+      new WorkspaceRegistry(statePaths.workspaces).register({ name: "flow", path: dir, description: "Google Flow projects (google-flow skill downloads)" });
+    },
+  };
+}
 
 async function ask(question: string): Promise<boolean> {
   if (!process.stdin.isTTY) return false;
@@ -38,7 +69,7 @@ function customSnippet(): string {
     "Custom agent (stdio MCP server):",
     `  command: ${copy.node}`,
     `  args:    ["${copy.server}"]`,
-    `  env:     { FIGMA_MCP_PROFILE: "core" | "design" | "full" }   (optional)`,
+    `  env:     { FIGMA_MCP_PROFILE: "core" | "design" | "architecture" | "full" }   (optional)`,
     "",
     "  // @modelcontextprotocol/sdk client, Node",
     "  const transport = new StdioClientTransport({",
@@ -59,7 +90,7 @@ export async function run(args: string[]): Promise<number> {
   let profile: ProfileName | undefined;
   if (profileRaw !== undefined) {
     if (!isProfileName(profileRaw)) {
-      console.error(`--profile must be core, design or full (got "${profileRaw}")`);
+      console.error(`--profile must be core, design, architecture or full (got "${profileRaw}")`);
       return 2;
     }
     profile = profileRaw;
@@ -92,6 +123,16 @@ export async function run(args: string[]): Promise<number> {
   // Plan
   const selected: ClientModule[] = clients.filter((c) => !only || only.includes(c.id));
   const plans: { client: ClientModule; edits: Edit[] }[] = [];
+
+  // Google Flow projects folder -> workspace "flow" (for place_images).
+  if (!only || only.includes("flow")) {
+    const flowEdit = flowWorkspaceEdit();
+    if (flowEdit) {
+      console.log(`${FLOW_CLIENT.label}:`);
+      console.log(`  - ${flowEdit.target}: ${flowEdit.summary}`);
+      plans.push({ client: FLOW_CLIENT, edits: [flowEdit] });
+    }
+  }
   for (const c of selected) {
     const i = c.inspect(copy);
     if (!i.found) {

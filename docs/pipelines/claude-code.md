@@ -39,7 +39,7 @@ anything that writes into the open files.
 2. If `~/.claude` is itself a git repo (claude-sync), add
    `skills/figma-mcp` to its `.gitignore`, as for any other junctioned
    skill; `setup` and `doctor` remind you when the line is missing.
-3. In Figma desktop run Plugins → Development → Gemma 4 MCP Bridge in each
+3. In Figma desktop run Plugins → Development → Haron in each
    file Claude should work in (green dot = connected). The bridge daemon
    starts with the first MCP server.
 

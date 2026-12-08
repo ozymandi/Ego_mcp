@@ -3,7 +3,7 @@
 Google's agentic IDE with Gemini models. It reads MCP servers from
 `~/.gemini/config/mcp_config.json` and skills from
 `~/.gemini/config/skills/<name>/SKILL.md`, and sends the whole tool list
-with each request, so the server gets the `design` profile (74 tools).
+with each request, so the server gets the `design` profile (110 tools).
 
 ## Setup
 

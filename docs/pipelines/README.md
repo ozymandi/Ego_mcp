@@ -12,7 +12,7 @@ gemma-figma-mcp doctor     # checks it all
 Then two things, once per machine:
 
 1. the Figma plugin, imported from the `manifest.json` path `setup` prints
-   (Plugins → Development → Gemma 4 MCP Bridge, green dot),
+   (Plugins → Development → Haron, green dot),
 2. `FIGMA_TOKEN` in `.env` in the state folder (`%APPDATA%\ego-figma-mcp` on
    Windows; REST tools only, canvas tools work without it).
 
@@ -33,6 +33,8 @@ prints as "this copy" (the global npm package, or your clone).
 
 End-to-end scenarios (brief → variants → critique, edit with a proposal, atomize for hand-off, build from a reference): [../workflows/](../workflows/README.md). Which of them a local model can carry: [hermes-local.md §3](hermes-local.md#3-what-to-give-a-local-model).
 
+Images from Google Flow: the google-flow skill downloads generated images into the Flow repo's `projects/<name>/` folders; `gemma-figma-mcp setup` registers that folder as the workspace `flow` (`FLOW_PROJECTS_DIR` overrides the location), and any client can then `list_flow_images(project)` and `place_images` them into a frame, one layer per image. Plain image URLs work the same way (`place_images` with `{url}`). Recipe 9e in the skill's `references/snippets.md`.
+
 Cross-cutting: [Design review](design-review.md) — the prototype → `critique_design` → fix → hand-off loop, with examples for Hermes and LM Studio chat and how Impeccable fits at the code stage.
 
 ## Profiles
@@ -44,11 +46,12 @@ for every other client the server filters itself when `FIGMA_MCP_PROFILE` is
 
 | Profile | Tools | Prompt cost per turn (Qwen / Gemma) | Use for |
 |---------|-------|-------------------------------------|---------|
-| `core` | 30 | ~4k / ~3k tokens | drawing and editing on the open page, icons, instances, picking one of several open files |
-| `design` | 74 | ~8k / ~6k | + reading files, components, variables, text styles, design-system search, images, diagrams, page moves |
-| `full` | 100 | ~12k / ~10k | + Code Connect, filesystem management, team libraries, comments |
+| `core` | 33 | ~5k tokens | drawing and editing on the open page, icons, instances, picking one of several open files, version checkpoints, effects, placing images |
+| `design` | 110 | ~18k | + reading files, components and their properties, variables and modes, text/paint/effect/grid styles, layout grids and constraints, vector operations, annotations, exports, prototype, design-system search, images, diagrams, page moves |
+| `architecture` | 43 | ~6k | analysis and architecture boards (FigJam): frames, text, sections, native tables, site maps, flowcharts, stickies, export; none of the visual-design tools |
+| `full` | 138 | ~21k | + Code Connect, filesystem management, team libraries and library variables, comments |
 
-Prompt costs were measured with the earlier lists (27 / 62 / 88 tools).
+Token figures for 0.2.0 are the tools/list payload divided by ~3.6 characters per token; the per-model eval (`docs/eval-2026-10-11.md`) used the earlier lists (27 / 62 / 88 tools).
 
 Measured accuracy per profile and model: [../eval-2026-10-11.md](../eval-2026-10-11.md).
 

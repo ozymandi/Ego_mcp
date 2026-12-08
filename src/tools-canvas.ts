@@ -24,7 +24,7 @@ const parentArg = z
 
 const nodeIdArg = z.string().min(1).describe("Node id, e.g. 12:345.");
 
-const direction = z.enum(["HORIZONTAL", "VERTICAL", "NONE"]);
+const direction = z.enum(["HORIZONTAL", "VERTICAL", "GRID", "NONE"]);
 
 export function registerCanvasTools(
   server: McpServer,
@@ -580,7 +580,7 @@ export function registerCanvasTools(
     {
       title: "Set auto-layout on a frame",
       description:
-      "Enable/update auto-layout on a frame; direction NONE disables.",
+      "Enable/update auto-layout on a frame; direction NONE disables. GRID lays children out in columns x rows (columns, rows, column_gap, row_gap).",
       inputSchema: {
         node_id: nodeIdArg,
         direction,
@@ -590,9 +590,13 @@ export function registerCanvasTools(
           .min(0)
           .optional()
           .describe("Uniform padding."),
+        columns: z.number().int().min(1).optional().describe("GRID only: column count."),
+        rows: z.number().int().min(1).optional().describe("GRID only: row count; omitted = rows grow with the children."),
+        column_gap: z.number().min(0).optional().describe("GRID only."),
+        row_gap: z.number().min(0).optional().describe("GRID only."),
       },
     },
-    async ({ node_id, direction, item_spacing, padding }) => {
+    async ({ node_id, direction, item_spacing, padding, columns, rows, column_gap, row_gap }) => {
       try {
         const spacingCode =
           item_spacing !== undefined
@@ -602,12 +606,29 @@ export function registerCanvasTools(
           padding !== undefined
             ? `n.paddingLeft = ${padding}; n.paddingRight = ${padding}; n.paddingTop = ${padding}; n.paddingBottom = ${padding};`
             : "";
+        const gridArgs = [columns, rows, column_gap, row_gap].some((v) => v !== undefined);
+        if (gridArgs && direction !== "GRID") throw new Error("columns, rows, column_gap and row_gap apply to direction GRID only.");
+        const gridCode =
+          direction === "GRID"
+            ? [
+                // Children flow into the cells in layer order (left to right,
+                // top to bottom); the default MANUAL mode stacks them in cell 0,0.
+                `if ('gridItemsPositioning' in n) n.gridItemsPositioning = 'ROW_AUTO_FLOW';`,
+                columns !== undefined ? `n.gridColumnCount = ${columns};` : "",
+                rows !== undefined
+                  ? `if (n.gridAutoTracks === 'ROWS') n.gridAutoTracks = 'NONE'; n.gridRowCount = ${rows};`
+                  : `n.gridAutoTracks = 'ROWS';`,
+                column_gap !== undefined ? `n.gridColumnGap = ${column_gap};` : "",
+                row_gap !== undefined ? `n.gridRowGap = ${row_gap};` : "",
+              ].join(" ")
+            : "";
         const code = `${resolveNode(node_id)}
           if (!('layoutMode' in n)) throw new Error('Node does not support auto-layout: ' + n.type);
           n.layoutMode = ${J(direction)};
           ${spacingCode}
           ${paddingCode}
-          return { id: n.id, name: n.name, layoutMode: n.layoutMode, itemSpacing: n.itemSpacing, padding: { left: n.paddingLeft, right: n.paddingRight, top: n.paddingTop, bottom: n.paddingBottom } };
+          ${gridCode}
+          return { id: n.id, name: n.name, layoutMode: n.layoutMode, itemSpacing: n.itemSpacing, padding: { left: n.paddingLeft, right: n.paddingRight, top: n.paddingTop, bottom: n.paddingBottom }${direction === "GRID" ? ", grid: { columns: n.gridColumnCount, rows: n.gridRowCount, column_gap: n.gridColumnGap, row_gap: n.gridRowGap }" : ""} };
         `;
         return ok(await exec(code));
       } catch (err) {

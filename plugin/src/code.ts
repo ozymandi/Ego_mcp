@@ -42,7 +42,7 @@ interface ExecPayload {
 import { BUILD } from "./build-info";
 
 const UI_WIDTH = 280;
-figma.showUI(__html__, { width: UI_WIDTH, height: 140, title: "Gemma 4 MCP", themeColors: true });
+figma.showUI(__html__, { width: UI_WIDTH, height: 140, title: "Haron", themeColors: true });
 const postInfo = () =>
   figma.ui.postMessage({ kind: "info", file: figma.root.name, editorType: figma.editorType, build: BUILD });
 
@@ -622,6 +622,13 @@ async function execCode(payload: ExecPayload) {
     throw err;
   } finally {
     if (track) await settleChanges(Date.now());
+    // One tool call = one undo step: Ctrl+Z in Figma reverts exactly this
+    // call. A call that changed nothing leaves no step behind.
+    try {
+      figma.commitUndo();
+    } catch {
+      // not available in this editor
+    }
   }
 
   const safe = jsonSafe(result);

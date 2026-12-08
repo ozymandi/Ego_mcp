@@ -29,6 +29,15 @@ import { registerSvgTools } from "./tools-svg.js";
 import { registerCritiqueTools } from "./tools-critique.js";
 import { registerTextTools } from "./tools-text.js";
 import { registerTransferTools } from "./tools-transfer.js";
+import { registerSafetyTools } from "./tools-safety.js";
+import { registerStyleTools } from "./tools-styles.js";
+import { registerComponentPropertyTools } from "./tools-component-props.js";
+import { registerVariableModeTools } from "./tools-variable-modes.js";
+import { registerLayoutTools } from "./tools-layout.js";
+import { registerHandoffTools } from "./tools-handoff.js";
+import { registerPrototypeTools } from "./tools-prototype.js";
+import { registerImageTools } from "./tools-images.js";
+import { registerBoardTools } from "./tools-boards.js";
 
 // Resolve .env relative to this script, not process.cwd(). LM Studio (and
 // other MCP clients) launch the server from arbitrary working directories.
@@ -71,7 +80,7 @@ const workspaces = new WorkspaceRegistry(workspacesFile);
 
 const server = new McpServer({
   name: "gemma-figma-mcp",
-  version: "0.1.1",
+  version: "0.2.0",
 });
 
 // FIGMA_MCP_PROFILE=core|design limits the tools this server offers, for
@@ -80,7 +89,7 @@ const profileEnv = process.env.FIGMA_MCP_PROFILE?.trim().toLowerCase() || undefi
 let profile: ProfileName = "full";
 if (profileEnv && isProfileName(profileEnv)) profile = profileEnv;
 else if (profileEnv) {
-  console.error(`[gemma-figma-mcp] unknown FIGMA_MCP_PROFILE "${profileEnv}" (core, design, full); using full`);
+  console.error(`[gemma-figma-mcp] unknown FIGMA_MCP_PROFILE "${profileEnv}" (core, design, architecture, full); using full`);
 }
 const allowedTools = profileTools(profile);
 if (allowedTools) {
@@ -353,7 +362,7 @@ server.registerTool(
         return {
           daemon: "connected",
           plugin: "disconnected",
-          hint: "Open the plugin in Figma desktop: Plugins > Development > Gemma 4 MCP Bridge, then press Reconnect.",
+          hint: "Open the plugin in Figma desktop: Plugins > Development > Haron, then press Reconnect.",
           error: err instanceof Error ? err.message : String(err),
         };
       }
@@ -587,6 +596,15 @@ registerSpecTools(server, bridge);
 registerPageTools(server, bridge);
 registerTextTools(server, bridge);
 registerTransferTools(server, bridge);
+registerSafetyTools(server, bridge);
+registerStyleTools(server, bridge);
+registerComponentPropertyTools(server, bridge);
+registerVariableModeTools(server, bridge);
+registerLayoutTools(server, bridge);
+registerHandoffTools(server, bridge, workspaces);
+registerPrototypeTools(server, bridge);
+registerImageTools(server, bridge, workspaces);
+registerBoardTools(server, bridge);
 registerComponentTools(server, bridge);
 registerVariableTools(server, bridge);
 registerSvgTools(server, bridge);

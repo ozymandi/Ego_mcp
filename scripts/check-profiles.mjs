@@ -31,15 +31,20 @@ delete process.env.FIGMA_MCP_PROFILE;
 await import(pathToFileURL(path.join(root, "dist", "server.js")).href);
 
 const known = new Set([...PROFILES.core, ...PROFILES.design, ...FULL_ONLY]);
+const unknownArch = PROFILES.architecture.filter((n) => !names.includes(n));
+if (unknownArch.length) {
+  console.error(`profiles: architecture lists tools that do not exist: ${unknownArch.join(", ")}`);
+  process.exit(1);
+}
 const registered = new Set(names);
 const missing = names.filter((n) => !known.has(n));
 const stale = [...known].filter((n) => !registered.has(n));
 // Rewrite only when the lists changed, so a build leaves the tree clean.
 const profilesFile = path.join(root, "scripts", "eval", "profiles.json");
-const profilesJson = JSON.stringify({ core: [...PROFILES.core], design: [...PROFILES.design], full: null }, null, 2) + "\n";
+const profilesJson = JSON.stringify({ core: [...PROFILES.core], design: [...PROFILES.design], architecture: [...PROFILES.architecture], full: null }, null, 2) + "\n";
 const current = existsSync(profilesFile) ? readFileSync(profilesFile, "utf8").replace(/\r\n/g, "\n") : null;
 if (current !== profilesJson) writeFileSync(profilesFile, profilesJson);
-console.log(`profiles: ${names.length} tools; core ${PROFILES.core.length}, design ${PROFILES.design.length}, full-only ${FULL_ONLY.length}`);
+console.log(`profiles: ${names.length} tools; core ${PROFILES.core.length}, design ${PROFILES.design.length}, architecture ${PROFILES.architecture.length}, full-only ${FULL_ONLY.length}`);
 if (stale.length) console.log(`profiles: listed but not registered: ${stale.join(", ")}`);
 if (missing.length) {
   console.error(`profiles: tools in no profile (add them to src/profiles.ts): ${missing.join(", ")}`);

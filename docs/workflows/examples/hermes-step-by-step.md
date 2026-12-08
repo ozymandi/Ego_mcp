@@ -62,7 +62,7 @@ Put `FIGMA_TOKEN` in `.env` in the state folder `setup` prints
 
 1. Figma desktop → Plugins → Development → Import plugin from manifest… →
    the `manifest.json` path `setup` printed (`<package>\plugin\manifest.json`).
-2. Plugins → Development → Gemma 4 MCP Bridge. The window shows a red dot
+2. Plugins → Development → Haron. The window shows a red dot
    until a daemon exists; that is fine, the daemon starts with Hermes.
 3. After an update of the package, re-run the plugin.
 

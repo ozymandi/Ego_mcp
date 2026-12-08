@@ -3,6 +3,7 @@
 //   npm run release              build, pack .release/gemma-figma-mcp.tgz, install it
 //                                into a temporary global prefix and probe it; publishes nothing
 //   npm run release -- --publish same, then `gh release create v<version> --latest` with the asset
+//   npm run release -- --publish --name "Харон"   release title "v<version> — Харон"
 //
 // Users install with:
 //   npm install -g https://github.com/ozymandi/Ego_mcp/releases/latest/download/gemma-figma-mcp.tgz
@@ -15,6 +16,9 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const publish = process.argv.includes("--publish");
+const nameAt = process.argv.indexOf("--name");
+const releaseName = nameAt > 0 ? process.argv[nameAt + 1] : undefined;
+if (nameAt > 0 && !releaseName) throw new Error("--name needs a value");
 const ASSET = "gemma-figma-mcp.tgz";
 const REQUIRED = [
   "dist/cli.js",
@@ -138,7 +142,7 @@ console.log(`Publishing ${tag}...`);
 const url = sh("gh", [
   "release", "create", tag, asset,
   "--target", head,
-  "--title", tag,
+  "--title", releaseName ? `${tag} — ${releaseName}` : tag,
   "--latest",
   "--notes", `Install or update: npm install -g https://github.com/ozymandi/Ego_mcp/releases/latest/download/${ASSET}`,
 ]);

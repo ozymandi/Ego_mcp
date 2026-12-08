@@ -2,15 +2,17 @@
 // by `setup` (Hermes tools.include) and by the eval scripts
 // (scripts/eval/profiles.json is generated from here by `npm run docs:tools`).
 //
-//   core   - canvas basics; smallest prompt (local models, LM Studio chat)
-//   design - core + components, variables, text styles, files, diagrams
-//   full   - everything (no filter)
+//   core         - canvas basics; smallest prompt (local models, LM Studio chat)
+//   design       - core + components, variables, styles, prototype, images, diagrams
+//   architecture - analysis/architecture boards: frames, text, sections, FigJam
+//                  tables, site maps, flowcharts; no visual-design tools
+//   full         - everything (no filter)
 //
 // Every registered tool is either in core/design or listed in FULL_ONLY, so
 // a new tool cannot silently miss the profiles: scripts/check-profiles.mjs
 // fails the build when one does.
 
-export type ProfileName = "core" | "design" | "full";
+export type ProfileName = "core" | "design" | "architecture" | "full";
 
 const CORE = [
   "bridge_status",
@@ -43,6 +45,10 @@ const CORE = [
   "list_pages",
   "set_current_page",
   "critique_design",
+  // phase 12
+  "save_version",
+  "place_images",
+  "set_effects",
 ] as const;
 
 const DESIGN_EXTRA = [
@@ -90,6 +96,40 @@ const DESIGN_EXTRA = [
   "create_from_svg",
   "search_icons",
   "list_critique_rules",
+  // phase 12 (group G tools are in design too, so a design session can build boards)
+  "create_section",
+  "create_table",
+  "fill_table",
+  "get_table",
+  "create_sitemap",
+  "create_paint_style",
+  "create_effect_style",
+  "create_grid_style",
+  "list_styles",
+  "apply_style",
+  "add_component_property",
+  "edit_component_property",
+  "delete_component_property",
+  "bind_component_property",
+  "add_variable_mode",
+  "rename_variable_mode",
+  "set_explicit_mode",
+  "set_layout_grids",
+  "set_constraints",
+  "boolean_operation",
+  "flatten_nodes",
+  "outline_stroke",
+  "list_annotation_categories",
+  "set_annotations",
+  "add_measurement",
+  "clear_measurements",
+  "export_nodes",
+  "get_css",
+  "set_reactions",
+  "get_reactions",
+  "set_flow_starting_points",
+  "set_image_fill",
+  "list_flow_images",
 ] as const;
 
 /** Tools only in the full profile, on purpose. */
@@ -120,15 +160,31 @@ export const FULL_ONLY = [
   "make_dir",
   "move_path",
   "delete_path",
+  "list_library_variables",
+  "import_library_variable",
 ] as const;
 
-export const PROFILES: Record<"core" | "design", readonly string[]> = {
+/** Boards for analysis and site architecture (lenekob-style FigJam boards). */
+const ARCHITECTURE = [
+  "bridge_status", "list_files", "select_file", "get_current_page", "get_selection", "find_nodes",
+  "get_screenshot", "get_node_spec", "list_pages", "set_current_page", "zoom_to",
+  "create_frame", "create_rectangle", "create_ellipse", "create_text", "create_line", "set_text",
+  "set_fill", "set_stroke", "move_node", "resize_node", "rename_node", "clone_node", "group_nodes",
+  "delete_nodes", "set_selection", "set_auto_layout",
+  "create_sticky", "create_connector", "create_flowchart", "mermaid_to_canvas",
+  "create_section", "create_table", "fill_table", "get_table", "create_sitemap",
+  "transfer_nodes", "move_to_page", "save_version", "export_nodes",
+  "list_workspaces", "list_dir", "read_text_file",
+] as const;
+
+export const PROFILES: Record<"core" | "design" | "architecture", readonly string[]> = {
   core: CORE,
   design: [...CORE, ...DESIGN_EXTRA],
+  architecture: ARCHITECTURE,
 };
 
 export function isProfileName(v: string | undefined): v is ProfileName {
-  return v === "core" || v === "design" || v === "full";
+  return v === "core" || v === "design" || v === "architecture" || v === "full";
 }
 
 /** Tool names of a profile, or null for full (no filter). */

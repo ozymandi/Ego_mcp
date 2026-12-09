@@ -38,6 +38,8 @@ import { registerHandoffTools } from "./tools-handoff.js";
 import { registerPrototypeTools } from "./tools-prototype.js";
 import { registerImageTools } from "./tools-images.js";
 import { registerBoardTools } from "./tools-boards.js";
+import { registerOverrideTools } from "./tools-overrides.js";
+import { registerBulkTextTools } from "./tools-bulk-text.js";
 
 // Resolve .env relative to this script, not process.cwd(). LM Studio (and
 // other MCP clients) launch the server from arbitrary working directories.
@@ -80,7 +82,7 @@ const workspaces = new WorkspaceRegistry(workspacesFile);
 
 const server = new McpServer({
   name: "gemma-figma-mcp",
-  version: "0.2.0",
+  version: "0.2.1",
 });
 
 // FIGMA_MCP_PROFILE=core|design limits the tools this server offers, for
@@ -435,7 +437,7 @@ server.registerTool(
     try {
       const data = (await bridge.send(
         "exec",
-        { code, track: true, screenshot: Boolean(screenshot), rollback_on_error: rollback_on_error !== false },
+        { code, track: true, raw: true, screenshot: Boolean(screenshot), rollback_on_error: rollback_on_error !== false },
         timeout_ms,
       )) as { screenshots?: PluginScreenshot[] } & Record<string, unknown>;
       const { screenshots, ...rest } = data;
@@ -605,6 +607,8 @@ registerHandoffTools(server, bridge, workspaces);
 registerPrototypeTools(server, bridge);
 registerImageTools(server, bridge, workspaces);
 registerBoardTools(server, bridge);
+registerOverrideTools(server, bridge);
+registerBulkTextTools(server, bridge);
 registerComponentTools(server, bridge);
 registerVariableTools(server, bridge);
 registerSvgTools(server, bridge);

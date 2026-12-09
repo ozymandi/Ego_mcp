@@ -35,6 +35,8 @@ const GROUPS = [
   ["tools-prototype.js", "Prototype interactions (plugin)"],
   ["tools-images.js", "Images from URLs, workspaces and Google Flow (plugin)"],
   ["tools-boards.js", "Boards: sections, FigJam tables, site maps (plugin)"],
+  ["tools-overrides.js", "Instance overrides (plugin)"],
+  ["tools-bulk-text.js", "Bulk text (plugin)"],
   ["tools-text.js", "Text styles and fonts (plugin)"],
   ["tools-transfer.js", "Cross-file transfer (plugin)"],
   ["tools-libraries.js", "Variables & libraries (REST)"],

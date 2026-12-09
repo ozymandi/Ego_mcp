@@ -71,6 +71,25 @@
         margin: 8px 0 0;
         color: var(--text-2);
       }
+      .switch {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 12px;
+        color: var(--text-2);
+        cursor: pointer;
+        user-select: none;
+      }
+      .switch input {
+        width: 12px;
+        height: 12px;
+        margin: 0;
+        accent-color: var(--figma-color-bg-brand, #0d99ff);
+        cursor: pointer;
+      }
+      .switch:hover {
+        color: var(--text);
+      }
       .actions {
         display: flex;
         align-items: center;
@@ -149,6 +168,10 @@
         <dd id="build">–</dd>
       </dl>
       <p id="hint" class="hint">Waiting for the bridge on localhost:7575. It starts with your MCP client, or run gemma-figma-mcp doctor.</p>
+      <label class="switch">
+        <input id="raw-code" type="checkbox" checked />
+        <span>Allow raw code (use_figma)</span>
+      </label>
       <div class="actions">
         <button id="reconnect" class="secondary" type="button">Reconnect</button>
         <button id="toggle-log" class="toggle" type="button" aria-expanded="false" aria-controls="log">

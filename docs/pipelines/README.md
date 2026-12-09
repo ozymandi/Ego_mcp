@@ -46,10 +46,10 @@ for every other client the server filters itself when `FIGMA_MCP_PROFILE` is
 
 | Profile | Tools | Prompt cost per turn (Qwen / Gemma) | Use for |
 |---------|-------|-------------------------------------|---------|
-| `core` | 33 | ~5k tokens | drawing and editing on the open page, icons, instances, picking one of several open files, version checkpoints, effects, placing images |
-| `design` | 110 | ~18k | + reading files, components and their properties, variables and modes, text/paint/effect/grid styles, layout grids and constraints, vector operations, annotations, exports, prototype, design-system search, images, diagrams, page moves |
-| `architecture` | 43 | ~6k | analysis and architecture boards (FigJam): frames, text, sections, native tables, site maps, flowcharts, stickies, export; none of the visual-design tools |
-| `full` | 138 | ~21k | + Code Connect, filesystem management, team libraries and library variables, comments |
+| `core` | 35 | ~5k tokens | drawing and editing on the open page, icons, instances, picking one of several open files, version checkpoints, effects, placing images, bulk text |
+| `design` | 114 | ~19k | + reading files, components and their properties, variables and modes, text/paint/effect/grid styles, layout grids and constraints, vector operations, annotations, exports, prototype, design-system search, images, diagrams, page moves |
+| `architecture` | 45 | ~7k | analysis and architecture boards (FigJam): frames, text, sections, native tables, site maps, flowcharts, stickies, export; none of the visual-design tools |
+| `full` | 142 | ~22k | + Code Connect, filesystem management, team libraries and library variables, comments |
 
 Token figures for 0.2.0 are the tools/list payload divided by ~3.6 characters per token; the per-model eval (`docs/eval-2026-10-11.md`) used the earlier lists (27 / 62 / 88 tools).
 

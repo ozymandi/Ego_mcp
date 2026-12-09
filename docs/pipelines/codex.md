@@ -1,8 +1,8 @@
 # Codex
 
 OpenAI's Codex CLI / IDE agent. Codex sends the whole tool list with each
-request, so the server gets the `design` profile (110 tools) instead of all
-138.
+request, so the server gets the `design` profile (114 tools) instead of all
+142.
 
 ## Setup
 

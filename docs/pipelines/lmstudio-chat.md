@@ -3,8 +3,8 @@
 LM Studio's own chat window as the MCP host. Good for a quick manual check
 of a model or a tool; not the main pipeline, because LM Studio has no skills
 and no deferred loading. It has no tool filter of its own either, so the
-server filters itself: `setup` gives it the `core` profile (33 tools, ~5k
-tokens) instead of all 138 (~21k). For boards use `--profile architecture` (43 tools).
+server filters itself: `setup` gives it the `core` profile (35 tools, ~5k
+tokens) instead of all 142 (~22k). For boards use `--profile architecture` (45 tools).
 
 ## Setup
 

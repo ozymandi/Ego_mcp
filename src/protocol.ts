@@ -45,6 +45,8 @@ export interface ExecPayload {
   max_created?: number;
   // When the snippet throws, remove the nodes it created (tracked) first.
   rollback_on_error?: boolean;
+  // Raw code from use_figma; the plugin refuses it when the designer turned it off.
+  raw?: boolean;
 }
 
 export interface ScreenshotPayload {

@@ -32,7 +32,9 @@
     "critique_design",
     "save_version",
     "place_images",
-    "set_effects"
+    "set_effects",
+    "scan_texts",
+    "set_texts"
   ],
   "design": [
     "bridge_status",
@@ -68,6 +70,8 @@
     "save_version",
     "place_images",
     "set_effects",
+    "scan_texts",
+    "set_texts",
     "get_metadata",
     "get_node",
     "get_components",
@@ -144,7 +148,9 @@
     "get_reactions",
     "set_flow_starting_points",
     "set_image_fill",
-    "list_flow_images"
+    "list_flow_images",
+    "get_instance_overrides",
+    "copy_instance_overrides"
   ],
   "architecture": [
     "bridge_status",
@@ -189,7 +195,9 @@
     "export_nodes",
     "list_workspaces",
     "list_dir",
-    "read_text_file"
+    "read_text_file",
+    "scan_texts",
+    "set_texts"
   ],
   "full": null
 }

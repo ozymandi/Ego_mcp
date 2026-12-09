@@ -29,8 +29,8 @@ gemma-figma-mcp doctor              # checks everything end to end
    proposal first, atomize a finished design for hand-off).
 
 The bridge daemon between plugin and server starts itself with the first MCP
-server; nothing else to run. 138 tools; local models should use a profile
-(`core` 33 tools, `design` 110, `architecture` 43 for analysis boards) — see [Profiles](docs/pipelines/README.md#profiles).
+server; nothing else to run. 142 tools; local models should use a profile
+(`core` 35 tools, `design` 114, `architecture` 45 for analysis boards) — see [Profiles](docs/pipelines/README.md#profiles).
 Measured accuracy per model: [docs/eval-2026-10-11.md](docs/eval-2026-10-11.md).
 
 - Phase 1 — REST read tools + posting comments. ✅
@@ -45,6 +45,7 @@ Measured accuracy per model: [docs/eval-2026-10-11.md](docs/eval-2026-10-11.md).
 - Phase 10 — Claude Code route: several open files at once, local fonts and text styles, `move_to_page`, FigJam → design via SVG. ✅
 - Phase 11 — Install from a GitHub release on any machine, per-user state folder, `setup` / `doctor` / `stop` for Hermes, Claude Code, Codex, LM Studio and Antigravity, server-side tool profiles. ✅
 - Phase 12 (0.2.0 "Харон") — native tools for version checkpoints and one undo step per call, paint/effect/grid styles and effects, component properties, variable modes and library variables, grid auto layout, layout grids, constraints, boolean and outline operations, Dev Mode annotations and measurements, exports and CSS, prototype interactions and flows, images from URLs and Google Flow placed into frames as layers; an `architecture` mode for FigJam analysis boards with sections, native tables and site-map trees. 138 tools.
+- Phase 13 (0.2.1) — `get_instance_overrides` / `copy_instance_overrides`, `scan_texts` / `set_texts`, and an "Allow raw code (use_figma)" switch in the plugin window (on by default; `bridge_status` and `doctor` show it). Ideas taken from talk-to-figma-plus. 142 tools.
 - Agent skill (`skills/figma-mcp/`) for Hermes Agent / Claude Code / Codex. ✅
 - Token diet for local models (outline reads, response cap, compact schemas), `use_figma` helpers + error hints. ✅
 - Eval harness: first-call accuracy and multi-step live tasks (`npm run eval`, `npm run eval:live`). ✅
@@ -325,6 +326,7 @@ The plugin connects to the bridge daemon over WebSocket.
 3. Select the `manifest.json` path that `setup` prints (`<package>/plugin/manifest.json`).
 4. Run the plugin: **Plugins → Development → Haron**.
 5. The window shows a green dot and the file, bridge and build when it is connected.
+6. "Allow raw code (use_figma)" (on by default) lets agents run raw Plugin API code. Untick it to allow only Haron's own tools in this Figma account; the setting is kept between runs. It guards against agents writing arbitrary code through `use_figma`; it is not a sandbox for a client that bypasses Haron's server.
 
 Once connected, every canvas tool works (`bridge_status` shows the open file,
 page and the plugin's build stamp). After an update or `npm run build`, re-run

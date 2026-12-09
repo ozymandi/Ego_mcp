@@ -17,6 +17,7 @@ const buildEl = $("build");
 const hintEl = $("hint");
 const reconnectBtn = $("reconnect") as HTMLButtonElement;
 const toggleBtn = $("toggle-log") as HTMLButtonElement;
+const rawCodeBox = $("raw-code") as HTMLInputElement;
 const logEl = $("log");
 
 // The manifest only lets the plugin reach this address.
@@ -132,6 +133,7 @@ window.addEventListener("message", (event) => {
     file?: string;
     editorType?: string;
     build?: string;
+    rawCode?: boolean;
   };
   if (msg.kind === "response" && ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(msg.response));
@@ -141,8 +143,14 @@ window.addEventListener("message", (event) => {
     fileEl.title = fileEl.textContent;
     buildEl.textContent = (msg.build ?? "unknown").replace(/\s+\S+$/, "");
     buildEl.title = msg.build ?? "";
+    if (typeof msg.rawCode === "boolean") rawCodeBox.checked = msg.rawCode;
     fitWindow();
   }
+});
+
+rawCodeBox.addEventListener("change", () => {
+  toSandbox({ kind: "set-raw-code", value: rawCodeBox.checked });
+  log(rawCodeBox.checked ? "raw code allowed" : "raw code turned off");
 });
 
 toggleBtn.addEventListener("click", () => {

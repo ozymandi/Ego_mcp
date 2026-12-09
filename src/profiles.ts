@@ -49,6 +49,9 @@ const CORE = [
   "save_version",
   "place_images",
   "set_effects",
+  // phase 13
+  "scan_texts",
+  "set_texts",
 ] as const;
 
 const DESIGN_EXTRA = [
@@ -130,6 +133,9 @@ const DESIGN_EXTRA = [
   "set_flow_starting_points",
   "set_image_fill",
   "list_flow_images",
+  // phase 13
+  "get_instance_overrides",
+  "copy_instance_overrides",
 ] as const;
 
 /** Tools only in the full profile, on purpose. */
@@ -175,6 +181,7 @@ const ARCHITECTURE = [
   "create_section", "create_table", "fill_table", "get_table", "create_sitemap",
   "transfer_nodes", "move_to_page", "save_version", "export_nodes",
   "list_workspaces", "list_dir", "read_text_file",
+  "scan_texts", "set_texts",
 ] as const;
 
 export const PROFILES: Record<"core" | "design" | "architecture", readonly string[]> = {

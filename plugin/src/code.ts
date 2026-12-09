@@ -19,10 +19,11 @@ interface WireResponse {
 }
 
 interface UiToSandbox {
-  kind: "request" | "bridge-status" | "resize" | "ready";
+  kind: "request" | "bridge-status" | "resize" | "ready" | "set-raw-code";
   request?: WireRequest;
   connected?: boolean;
   height?: number;
+  value?: boolean;
 }
 
 interface ExecPayload {
@@ -30,6 +31,9 @@ interface ExecPayload {
   // Collect ids of nodes created/changed while the snippet ran and merge
   // them into the response (use_figma sets this; structured tools don't).
   track?: boolean;
+  // Raw code from use_figma (not one of Haron's own tools); refused when the
+  // designer turned "Allow raw code" off in the plugin window.
+  raw?: boolean;
   // After a tracked run, export the top-level created nodes (max 2) so the
   // model sees what it built without a second round-trip.
   screenshot?: boolean;
@@ -43,14 +47,30 @@ import { BUILD } from "./build-info";
 
 const UI_WIDTH = 280;
 figma.showUI(__html__, { width: UI_WIDTH, height: 140, title: "Haron", themeColors: true });
+// "Allow raw code (use_figma)": per user, on by default.
+const RAW_KEY = "allowRawCode";
+let allowRawCode = true;
+const rawReady = figma.clientStorage
+  .getAsync(RAW_KEY)
+  .then((v) => {
+    if (typeof v === "boolean") allowRawCode = v;
+  })
+  .catch(() => {});
 const postInfo = () =>
-  figma.ui.postMessage({ kind: "info", file: figma.root.name, editorType: figma.editorType, build: BUILD });
+  figma.ui.postMessage({ kind: "info", file: figma.root.name, editorType: figma.editorType, build: BUILD, rawCode: allowRawCode });
 
 figma.ui.onmessage = async (msg: UiToSandbox) => {
   if (msg.kind === "bridge-status") {
     return;
   }
   if (msg.kind === "ready") {
+    await rawReady;
+    postInfo();
+    return;
+  }
+  if (msg.kind === "set-raw-code") {
+    allowRawCode = msg.value !== false;
+    await figma.clientStorage.setAsync(RAW_KEY, allowRawCode).catch(() => {});
     postInfo();
     return;
   }
@@ -91,6 +111,7 @@ async function handle(req: WireRequest): Promise<unknown> {
         editorType: figma.editorType,
         currentPage: { id: figma.currentPage.id, name: figma.currentPage.name },
         build: BUILD,
+        raw_code_allowed: allowRawCode,
       };
 
     case "get_current_page":
@@ -574,6 +595,14 @@ async function settleChanges(start: number): Promise<void> {
 async function execCode(payload: ExecPayload) {
   if (!payload || typeof payload.code !== "string") {
     throw new Error("exec: payload.code (string) is required");
+  }
+  if (payload.raw) {
+    await rawReady;
+    if (!allowRawCode) {
+      throw new Error(
+        "Raw code (use_figma) is turned off in the Haron plugin window. Use Haron's own tools, or ask the designer to tick \"Allow raw code (use_figma)\" in the plugin.",
+      );
+    }
   }
   const track = payload.track === true;
   const created = new Set<string>();

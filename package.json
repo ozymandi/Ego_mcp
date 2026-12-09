@@ -1,6 +1,6 @@
 {
   "name": "gemma-figma-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "MCP server for Figma built for local models (Hermes Agent / LM Studio) and hosted ones (Claude Code, Codex)",
   "private": true,
   "type": "module",

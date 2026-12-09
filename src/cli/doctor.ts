@@ -32,6 +32,7 @@ interface PluginFile {
   file: string | null;
   editor_type: string | null;
   build: string | null;
+  raw_code_allowed?: boolean;
 }
 
 function listPluginFiles(port: number): Promise<PluginFile[] | null> {
@@ -41,6 +42,13 @@ function listPluginFiles(port: number): Promise<PluginFile[] | null> {
       ws.terminate();
       resolve(null);
     }, 8000);
+    let files: PluginFile[] = [];
+    let waiting = 0;
+    const finish = () => {
+      clearTimeout(timer);
+      ws.close();
+      resolve(files);
+    };
     ws.on("open", () => {
       ws.send(JSON.stringify({ role: "mcp" }));
       ws.send(JSON.stringify({ id: "doctor-list-files", type: "list_files" }));
@@ -48,10 +56,20 @@ function listPluginFiles(port: number): Promise<PluginFile[] | null> {
     ws.on("message", (raw) => {
       try {
         const msg = JSON.parse(raw.toString());
-        if (msg.id !== "doctor-list-files") return;
-        clearTimeout(timer);
-        ws.close();
-        resolve(Array.isArray(msg.result?.files) ? msg.result.files : []);
+        if (msg.id === "doctor-list-files") {
+          files = Array.isArray(msg.result?.files) ? msg.result.files : [];
+          if (!files.length) return finish();
+          // Ask each plugin for its live state (raw code switch).
+          waiting = files.length;
+          files.forEach((f, i) => ws.send(JSON.stringify({ id: `doctor-ping-${i}`, type: "ping", target: f.target })));
+          return;
+        }
+        const m = /^doctor-ping-(\d+)$/.exec(String(msg.id));
+        if (m) {
+          const f = files[Number(m[1])];
+          if (f && msg.ok && typeof msg.result?.raw_code_allowed === "boolean") f.raw_code_allowed = msg.result.raw_code_allowed;
+          if (--waiting === 0) finish();
+        }
       } catch {
         // ignore
       }
@@ -164,6 +182,9 @@ export async function run(_args: string[]): Promise<number> {
           warn(`Plugin in ${label} is build ${f.build}, this copy built ${stamp}`, `re-run the plugin in Figma; if that does not help, re-import it from ${manifestPath}`);
         } else {
           pass(`Plugin connected: ${label}${f.build ? ` (build ${f.build})` : ""}`);
+        }
+        if (f.raw_code_allowed === false) {
+          line("info", `${label}: raw code (use_figma) is turned off in the plugin window`);
         }
       }
     }
